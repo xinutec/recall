@@ -34,8 +34,25 @@
     <p class="hint">No recorded sessions yet — upload a conversation to get started.</p>
   }
 
+  @if (allTags().length) {
+    <mat-chip-listbox
+      class="filter"
+      multiple
+      aria-label="Show only sessions tagged"
+      [value]="picked()"
+      (change)="selected.set($event.value)"
+    >
+      @for (t of allTags(); track t) {
+        <mat-chip-option [value]="t">{{ t }}</mat-chip-option>
+      }
+    </mat-chip-listbox>
+  }
+  @if (items().length && !shown().length) {
+    <p class="hint">No session has every tag picked.</p>
+  }
+
   <div class="list">
-    @for (s of items(); track s.id) {
+    @for (s of shown(); track s.id) {
       <mat-card appearance="outlined" class="session">
         @if (editingId() === s.id) {
           <mat-card-content class="editing">
@@ -51,6 +68,41 @@
             </mat-form-field>
             <button mat-button (click)="cancelEdit()">Cancel</button>
             <button mat-flat-button (click)="saveEdit(s.id)">Save</button>
+          </mat-card-content>
+        } @else if (taggingId() === s.id) {
+          <mat-card-content class="editing tagging">
+            <mat-form-field appearance="outline" class="tags">
+              <mat-label>Tags</mat-label>
+              <mat-chip-grid #grid aria-label="Tags">
+                @for (t of draftTags(); track t) {
+                  <mat-chip-row (removed)="removeTag(t)">
+                    {{ t }}
+                    <button matChipRemove [attr.aria-label]="'Remove ' + t">
+                      <mat-icon>cancel</mat-icon>
+                    </button>
+                  </mat-chip-row>
+                }
+                <input
+                  placeholder="Add a tag"
+                  [value]="tagText()"
+                  (input)="tagText.set($any($event.target).value)"
+                  (keydown.escape)="cancelTagging()"
+                  [matChipInputFor]="grid"
+                  [matAutocomplete]="known"
+                  (matChipInputTokenEnd)="onTagInput($event)"
+                />
+              </mat-chip-grid>
+              <mat-autocomplete
+                #known="matAutocomplete"
+                (optionSelected)="addTag($event.option.value)"
+              >
+                @for (t of suggestions(); track t) {
+                  <mat-option [value]="t">{{ t }}</mat-option>
+                }
+              </mat-autocomplete>
+            </mat-form-field>
+            <button mat-button (click)="cancelTagging()">Cancel</button>
+            <button mat-flat-button (click)="saveTags(s.id)">Save</button>
           </mat-card-content>
         } @else if (confirmingId() === s.id) {
           <mat-card-content class="confirm">
@@ -72,6 +124,9 @@
                 @for (who of s.speakers; track who) {
                   <mat-chip class="who">{{ who }}</mat-chip>
                 }
+                @for (t of s.tags; track t) {
+                  <mat-chip><mat-icon matChipAvatar>sell</mat-icon>{{ t }}</mat-chip>
+                }
               </div>
             </button>
             <button mat-icon-button [matMenuTriggerFor]="menu" aria-label="Session actions">
@@ -81,6 +136,10 @@
               <button mat-menu-item (click)="startEdit(s)">
                 <mat-icon>edit</mat-icon>
                 <span>Rename</span>
+              </button>
+              <button mat-menu-item (click)="startTagging(s)">
+                <mat-icon>sell</mat-icon>
+                <span>Tags</span>
               </button>
               <button mat-menu-item (click)="rediarize(s.id)">
                 <mat-icon>groups</mat-icon>

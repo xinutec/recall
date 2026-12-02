@@ -369,6 +369,9 @@ fn case(route: &str, a: &A) -> Option<Case> {
         "PATCH /api/sessions/{source}" => Write(session(""), Some(json!({"title": "taken"}))),
         "DELETE /api/sessions/{source}" => Write(session(""), None),
         "POST /api/sessions/{source}/rediarize" => Write(session("/rediarize"), None),
+        "PUT /api/sessions/{source}/tags" => {
+            Write(session("/tags"), Some(json!({"tags": ["taken"]})))
+        }
         "POST /api/sessions/{source}/language" => {
             Write(session("/language"), Some(json!({"language": "en"})))
         }

@@ -1,4 +1,4 @@
-import { test, type Route } from '@playwright/test';
+import { test, type Page, type Route } from '@playwright/test';
 // Checks that only a painted layout shows: overlapping text, horizontal
 // overflow, controls behind the bottom nav, clipped icons.
 import {
@@ -205,11 +205,25 @@ const sessionsList = {
       turnCount: 42,
       speakers: ['Oskar', 'Alex'],
       language: 'nl',
+      tags: ['work', 'quarterly planning review', '1:1'],
+    },
+    {
+      id: 'meeting-20260114-1400',
+      title: 'Clinic',
+      start: '2026-01-14T14:00:00Z',
+      end: '2026-01-14T14:30:00Z',
+      turnCount: 12,
+      speakers: [],
+      language: null,
+      tags: ['appointments'],
     },
   ],
 } satisfies SessionList;
 
-const screenMocks: Record<string, TranscriptList | LabelList | SessionList | VocabularyList | CaptureState> = {
+const screenMocks: Record<
+  string,
+  TranscriptList | LabelList | SessionList | VocabularyList | CaptureState
+> = {
   '/api/transcripts': reviewItems,
   '/api/search': searchItems,
   '/api/corrections': correctionsList,
@@ -242,24 +256,28 @@ const LOADED: Record<string, { query?: string; anchor: string }> = {
   '/sessions/:id': { anchor: '.run .play' },
 };
 
+async function mockScreens(page: Page): Promise<void> {
+  await page.route('**/api/**', (route: Route) => {
+    const url = new URL(route.request().url());
+    for (const [prefix, json] of Object.entries(screenMocks)) {
+      if (url.pathname === prefix || url.pathname.startsWith(prefix + '?')) {
+        return route.fulfill({ json });
+      }
+    }
+    if (url.pathname.includes('/api/conversations')) {
+      return route.fulfill({ json: conversationPage });
+    }
+    return route.fulfill({ status: 204, body: '' });
+  });
+}
+
 for (const { route, url } of screens(routesFrom('e2e/routes.json'), { id: 'test' })) {
   const loaded = LOADED[route];
   const path = url + (loaded?.query ?? '');
   test(`${path} holds phone geometry`, async ({ page }, testInfo) => {
     if (!loaded) throw new Error(`${route} is routed but has no entry in LOADED`);
     const { anchor } = loaded;
-    await page.route('**/api/**', (route: Route) => {
-      const url = new URL(route.request().url());
-      for (const [prefix, json] of Object.entries(screenMocks)) {
-        if (url.pathname === prefix || url.pathname.startsWith(prefix + '?')) {
-          return route.fulfill({ json });
-        }
-      }
-      if (url.pathname.includes('/api/conversations')) {
-        return route.fulfill({ json: conversationPage });
-      }
-      return route.fulfill({ status: 204, body: '' });
-    });
+    await mockScreens(page);
     await page.goto(path);
     await page.locator(anchor).first().waitFor();
 
@@ -276,6 +294,18 @@ for (const { route, url } of screens(routesFrom('e2e/routes.json'), { id: 'test'
     );
   });
 }
+
+// The tag editor replaces the row in place: chips, input and buttons on a phone.
+test('/sessions tag editor holds phone geometry', async ({ page }, testInfo) => {
+  await mockScreens(page);
+  await page.goto('/sessions');
+  await page.getByRole('button', { name: 'Session actions' }).first().click();
+  await page.getByRole('menuitem', { name: 'Tags' }).click();
+  await page.locator('mat-chip-grid').waitFor();
+
+  await expectCleanLayout(page, testInfo);
+  await expectNoOccludedControls(page, testInfo, 'button:not([disabled]), input');
+});
 
 // A service worker can serve an index naming a bundle a later deploy removed,
 // and the update handling is inside that bundle (#1825). The recovery is inline

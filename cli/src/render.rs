@@ -167,8 +167,13 @@ pub fn sessions(items: &[Session]) -> String {
             } else {
                 s.speakers.join(", ")
             };
+            let tags = if s.tags.is_empty() {
+                String::new()
+            } else {
+                format!("  [{}]", s.tags.join(", "))
+            };
             format!(
-                "{}  {}  {:>7}  {:>4} turns  {who}",
+                "{}  {}  {:>7}  {:>4} turns  {who}{tags}",
                 s.id,
                 when(&s.start, "%a %d %b %Y %H:%M"),
                 duration(&s.start, &s.end),

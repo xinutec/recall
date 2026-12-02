@@ -4,4 +4,8 @@ export type Session = { id: string, title: string, start: string, end: string, t
 /**
  * The language every transcription of it uses; `None`: the model guesses.
  */
-language: string | null, };
+language: string | null, 
+/**
+ * What its owner marked it with, in alphabetical order.
+ */
+tags: Array<string>, };

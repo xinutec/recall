@@ -82,6 +82,13 @@ enum Command {
         #[command(flatten)]
         apply: Apply,
     },
+    /// Replace a session's tags; none clears them.
+    Tag {
+        session: String,
+        tags: Vec<String>,
+        #[command(flatten)]
+        apply: Apply,
+    },
     /// Nobody spoke: hide the turn.
     NoSpeech {
         id: i64,
@@ -167,6 +174,11 @@ fn run(api: &Api, command: Command) -> Result<bool, Error> {
             fix,
             apply,
         } => correct(api, id.zip(text), session, &fix, apply.yes),
+        Command::Tag {
+            session,
+            tags,
+            apply,
+        } => tag(api, &session, &tags, apply.yes),
         Command::NoSpeech { id, undo, apply } => no_speech(api, id, undo, apply.yes),
         Command::Retranscribe {
             clips,
@@ -426,6 +438,25 @@ fn retranscribe(
 }
 
 /// Gated by `--apply` like `correct`.
+fn tag(api: &Api, source: &str, tags: &[String], apply: bool) -> Result<bool, Error> {
+    let Some(current) = api.sessions()?.into_iter().find(|s| s.id == source) else {
+        println!("no session {source:?}");
+        return Ok(false);
+    };
+    println!(
+        "{source}: [{}] -> [{}]",
+        current.tags.join(", "),
+        tags.join(", ")
+    );
+    if apply {
+        api.set_tags(source, tags)?;
+        println!("   -> tagged");
+    } else {
+        println!("\nDRY-RUN only — nothing written. Re-run with --apply to commit.");
+    }
+    Ok(true)
+}
+
 fn no_speech(api: &Api, id: i64, undo: bool, apply: bool) -> Result<bool, Error> {
     if undo {
         // A hidden turn is not readable, so there is no change to print.

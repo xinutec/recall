@@ -3,7 +3,8 @@ import { HttpErrorResponse, httpResource } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
-import { MatChipsModule } from '@angular/material/chips';
+import { MatAutocompleteModule } from '@angular/material/autocomplete';
+import { MatChipInputEvent, MatChipsModule } from '@angular/material/chips';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -28,10 +29,34 @@ export function languageLabel(code: string | null | undefined): string {
   return LANGUAGES.find((l) => l.code === (code ?? ''))?.label ?? 'Automatic';
 }
 
-/** Uploaded recordings, such as appointments: upload, open, rename, re-diarize, delete. */
+/** A tag as the server keeps it: trimmed, inner spaces one each. */
+export function cleanTag(raw: string): string {
+  return raw.trim().split(/\s+/).join(' ');
+}
+
+function same(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase();
+}
+
+/** Every tag in use, once whatever its case, alphabetical. */
+export function tagsIn(items: readonly Session[]): string[] {
+  const out: string[] = [];
+  for (const tag of items.flatMap((s) => s.tags)) {
+    if (!out.some((t) => same(t, tag))) out.push(tag);
+  }
+  return out.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+}
+
+/** The sessions carrying every one of `selected`; none selected is all. */
+export function withTags(items: readonly Session[], selected: readonly string[]): Session[] {
+  return items.filter((s) => selected.every((want) => s.tags.some((t) => same(t, want))));
+}
+
+/** Uploaded recordings, such as appointments: upload, open, rename, tag, re-diarize, delete. */
 @Component({
   selector: 'app-sessions',
   imports: [
+    MatAutocompleteModule,
     MatCardModule,
     MatButtonModule,
     MatChipsModule,
@@ -53,6 +78,26 @@ export class Sessions {
   protected readonly data = httpResource<SessionList>(() => '/api/sessions');
   protected readonly items = computed(() => this.data.value()?.items ?? []);
   protected readonly empty = computed(() => !this.items().length && !this.data.isLoading());
+
+  /** The filter chips picked. */
+  protected readonly selected = signal<string[]>([]);
+  protected readonly allTags = computed(() => tagsIn(this.items()));
+  /** Those still in use: one retagged away has no chip to unpick. */
+  protected readonly picked = computed(() =>
+    this.selected().filter((t) => this.allTags().includes(t)),
+  );
+  protected readonly shown = computed(() => withTags(this.items(), this.picked()));
+  protected readonly taggingId = signal<string | null>(null);
+  protected readonly draftTags = signal<string[]>([]);
+  protected readonly tagText = signal('');
+  /** Tags already in use that the draft lacks and the typed text matches. */
+  protected readonly suggestions = computed(() => {
+    const typed = this.tagText().trim().toLowerCase();
+    const draft = this.draftTags();
+    return this.allTags().filter(
+      (t) => !draft.some((d) => same(d, t)) && t.toLowerCase().includes(typed),
+    );
+  });
 
   protected readonly uploading = signal(false);
   /** The language the next upload is pinned to; '' is the model's guess. */
@@ -106,6 +151,7 @@ export class Sessions {
 
   protected startEdit(item: Session): void {
     this.confirmingId.set(null);
+    this.taggingId.set(null);
     this.editingId.set(item.id);
     this.editTitle.set(item.title);
   }
@@ -125,6 +171,48 @@ export class Sessions {
         this.data.reload();
       },
       error: () => failed(this.snack, 'Could not rename'),
+    });
+  }
+
+  protected startTagging(item: Session): void {
+    this.editingId.set(null);
+    this.confirmingId.set(null);
+    this.taggingId.set(item.id);
+    this.draftTags.set([...item.tags]);
+    this.tagText.set('');
+  }
+
+  protected cancelTagging(): void {
+    this.taggingId.set(null);
+  }
+
+  /** Add a typed or picked tag to the draft, once whatever its case. */
+  protected addTag(raw: string): void {
+    const tag = cleanTag(raw);
+    this.tagText.set('');
+    if (tag && !this.draftTags().some((t) => same(t, tag))) {
+      this.draftTags.update((now) => [...now, tag]);
+    }
+  }
+
+  protected onTagInput(event: MatChipInputEvent): void {
+    this.addTag(event.value);
+    event.chipInput.clear();
+  }
+
+  protected removeTag(tag: string): void {
+    this.draftTags.update((now) => now.filter((t) => t !== tag));
+  }
+
+  /** Save the draft, including words typed but not yet added. */
+  protected saveTags(id: string): void {
+    this.addTag(this.tagText());
+    this.api.setSessionTags(id, this.draftTags()).subscribe({
+      next: () => {
+        this.taggingId.set(null);
+        this.data.reload();
+      },
+      error: () => failed(this.snack, 'Could not save the tags'),
     });
   }
 
@@ -153,6 +241,7 @@ export class Sessions {
 
   protected askDelete(id: string): void {
     this.editingId.set(null);
+    this.taggingId.set(null);
     this.confirmingId.set(id);
   }
 

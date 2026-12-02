@@ -26,6 +26,14 @@ sets the old lines aside. No automatic guess measured better (#1470).
 
 **Re-diarize** re-queues the session's clips for the voices runner.
 
+## Tags
+
+A session carries any number of tags (`session_tags`), set from its menu or
+`recall-cli tag <session> <tag>...`, for marking and filtering, not for keeping
+anything apart: whoever sees a session sees its tags. One per spelling whatever
+its case. The Sessions page shows the tags in use as a filter row; a session is
+shown if it has every picked tag.
+
 ## Reading it
 
 The session screen, or `recall-cli sessions` and

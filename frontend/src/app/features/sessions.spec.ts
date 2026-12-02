@@ -7,7 +7,8 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
-import { Sessions } from './sessions';
+import { Sessions, cleanTag, tagsIn, withTags } from './sessions';
+import { Session } from '../models';
 import { RecallApi } from '../recall-api';
 
 function setup(createOk = true, failure: Error = new Error('network')) {
@@ -23,6 +24,10 @@ function setup(createOk = true, failure: Error = new Error('network')) {
   const deleteSession = vi.fn(() => of({ ok: true }));
   const rediarizeSession = vi.fn(() => of({ ok: true }));
   const setSessionLanguage = vi.fn(() => of({ ok: true }));
+  const setSessionTags = vi.fn((...args: [string, string[]]) => {
+    void args;
+    return of({ ok: true });
+  });
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
@@ -37,6 +42,7 @@ function setup(createOk = true, failure: Error = new Error('network')) {
           deleteSession,
           rediarizeSession,
           setSessionLanguage,
+          setSessionTags,
         },
       },
       { provide: MatSnackBar, useValue: { open } },
@@ -55,7 +61,12 @@ function setup(createOk = true, failure: Error = new Error('network')) {
     deleteSession,
     rediarizeSession,
     setSessionLanguage,
+    setSessionTags,
   };
+}
+
+function session(id: string, tags: string[]): Session {
+  return { id, title: id, start: '', end: '', turnCount: 0, speakers: [], language: null, tags };
 }
 
 function fileInput(file: File | null): HTMLInputElement {
@@ -157,5 +168,49 @@ describe('Sessions', () => {
     c.rediarize('meeting-1');
     expect(rediarizeSession).toHaveBeenCalledWith('meeting-1');
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('lists every tag in use once, whatever its case, alphabetically', () => {
+    const items = [session('a', ['work', 'Budget']), session('b', ['Work', 'planning'])];
+    expect(tagsIn(items)).toEqual(['Budget', 'planning', 'work']);
+  });
+
+  it('narrows to sessions carrying every picked tag, and shows all with none picked', () => {
+    const items = [session('a', ['work', 'budget']), session('b', ['work']), session('c', [])];
+    expect(withTags(items, []).map((s) => s.id)).toEqual(['a', 'b', 'c']);
+    expect(withTags(items, ['Work']).map((s) => s.id)).toEqual(['a', 'b']);
+    expect(withTags(items, ['work', 'budget']).map((s) => s.id)).toEqual(['a']);
+  });
+
+  it('a picked tag no session carries any more stops filtering', () => {
+    const { c } = setup();
+    c.selected.set(['work']);
+    expect(c.picked()).toEqual([]); // no session is loaded, so no tag is in use
+  });
+
+  it('a tag is cleaned as the server keeps it', () => {
+    expect(cleanTag('  budget   review ')).toBe('budget review');
+  });
+
+  it('tagging adds each tag once, and saves the draft with words still typed', () => {
+    const { c, setSessionTags } = setup();
+    c.startTagging(session('meeting-1', ['work']));
+    c.addTag(' Work ');
+    c.addTag('');
+    expect(c.draftTags()).toEqual(['work']);
+
+    c.tagText.set('planning');
+    c.saveTags('meeting-1');
+
+    expect(setSessionTags).toHaveBeenCalledWith('meeting-1', ['work', 'planning']);
+    expect(c.taggingId()).toBeNull();
+  });
+
+  it('removing every tag saves an empty list, which clears them', () => {
+    const { c, setSessionTags } = setup();
+    c.startTagging(session('meeting-1', ['work']));
+    c.removeTag('work');
+    c.saveTags('meeting-1');
+    expect(setSessionTags).toHaveBeenCalledWith('meeting-1', []);
   });
 });

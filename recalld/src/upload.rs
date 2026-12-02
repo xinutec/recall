@@ -313,6 +313,7 @@ pub fn created(
         turn_count: 0,
         speakers: Vec::new(),
         language: language.map(|l| l.code().to_owned()),
+        tags: Vec::new(),
     }
 }
 

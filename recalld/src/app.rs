@@ -145,6 +145,7 @@ fn browsing(
             "/api/sessions/{source}/rediarize",
             post(sessions::rediarize_route),
         )
+        .route("/api/sessions/{source}/tags", put(sessions::tags_route))
         .route(
             "/api/sessions/{source}/language",
             post(sessions::language_route),

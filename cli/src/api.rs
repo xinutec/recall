@@ -89,6 +89,7 @@ pub struct Session {
     /// Confirmed names only: on unfamiliar audio a stranger can score 0.95
     /// against an enrolled voice.
     pub speakers: Vec<String>,
+    pub tags: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -445,6 +446,21 @@ impl Api {
             .send_json(serde_json::json!({ "filename": filename }))
             .map_err(|e| self.refused(&e))?;
         serde_json::from_reader(response.into_reader()).map_err(|e| Error::Body(e.to_string()))
+    }
+
+    /// Replace a session's tags; none clears them.
+    ///
+    /// # Errors
+    /// As [`Api::correct`].
+    pub fn set_tags(&self, source: &str, tags: &[String]) -> Result<(), Error> {
+        self.signed(self.agent.put(&format!(
+            "{}/api/sessions/{}/tags",
+            self.base,
+            urlencode(source)
+        )))
+        .send_json(serde_json::json!({ "tags": tags }))
+        .map_err(|e| self.refused(&e))?;
+        Ok(())
     }
 
     /// Take back [`Api::no_speech`]: the turn shows again.

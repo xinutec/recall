@@ -382,6 +382,22 @@ fn an_uploaded_session_is_listed_with_its_turn_count() {
 }
 
 #[test]
+fn a_tagged_session_lists_and_prints_its_tags() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    archive(dir.path(), "marmalade on the windowsill", None, None);
+    as_upload_session(dir.path(), "Tuesday call");
+    let api = Api::new(&serve(dir.path()), Some(session()));
+
+    api.set_tags("usb", &["work".to_owned(), " Planning ".to_owned()])
+        .expect("tagged");
+
+    let items = api.sessions().expect("sessions");
+    assert_eq!(items[0].tags, ["Planning", "work"], "trimmed and in order");
+    let rendered = render::sessions(&items);
+    assert!(rendered.ends_with("[Planning, work]"), "got: {rendered}");
+}
+
+#[test]
 fn a_session_does_not_list_a_guessed_speaker_as_a_participant() {
     let dir = tempfile::tempdir().expect("tempdir");
     archive(

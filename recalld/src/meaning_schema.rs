@@ -831,6 +831,16 @@ pub const MIGRATIONS: &[&str] = &[
         WHERE key = 'capture_intent' OR key LIKE 'capture_intent/%';
     DELETE FROM settings WHERE key = 'capture_reported_paused_until';
 "#,
+    // v66
+    r#"
+    -- Words a person marks a session with, to filter by. One per spelling
+    -- whatever its case.
+    CREATE TABLE session_tags (
+        source_id TEXT NOT NULL REFERENCES sources(id),
+        tag       TEXT NOT NULL COLLATE NOCASE,
+        PRIMARY KEY (source_id, tag)
+    );
+"#,
 ];
 
 /// Bring `conn` up to the latest version, running only the steps it has not had.

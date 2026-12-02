@@ -15,6 +15,7 @@ import {
   Session,
   SessionLanguageRequest,
   SessionRenameRequest,
+  SessionTagsRequest,
   SpeakerNames,
   VoiceNameRequest,
   VocabularyRequest,
@@ -160,6 +161,12 @@ export class RecallApi {
   setSessionLanguage(source: string, language: string | null): Observable<Ok> {
     const body: SessionLanguageRequest = { language };
     return this.http.post<Ok>(`/api/sessions/${encodeURIComponent(source)}/language`, body);
+  }
+
+  /** Replace a session's tags; an empty list clears them. */
+  setSessionTags(source: string, tags: string[]): Observable<Ok> {
+    const body: SessionTagsRequest = { tags };
+    return this.http.put<Ok>(`/api/sessions/${encodeURIComponent(source)}/tags`, body);
   }
 
   renameSession(source: string, title: string): Observable<Ok> {

@@ -16,6 +16,10 @@
   }
 }
 
+.filter {
+  margin-bottom: 0.8rem;
+}
+
 .list {
   display: flex;
   flex-direction: column;
@@ -59,6 +63,15 @@
   .rename {
     flex: 1;
     min-width: 12rem;
+  }
+
+  // The chips need the width; both buttons go under them together.
+  .tagging {
+    justify-content: flex-end;
+  }
+
+  .tags {
+    flex: 1 1 100%;
   }
 
   .confirm .warn {

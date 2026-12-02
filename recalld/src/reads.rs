@@ -308,8 +308,8 @@ pub fn open(root: &Path) -> rusqlite::Result<Connection> {
 
 /// The tables one person may see, as temporary views of the same names: an
 /// unqualified name finds `temp` before `main`, so every query on this
-/// connection sees only the viewer's sources, lines, corrections, names and
-/// glossary.
+/// connection sees only the viewer's sources, lines, corrections, tags, names
+/// and glossary.
 /// Live lines carry no source; they are the Mac's own mic's (a `coreaudio`
 /// source), so its owner sees them.
 const VIEWER_SCHEMA: &str = "
@@ -333,6 +333,8 @@ const VIEWER_SCHEMA: &str = "
            OR clip_id IN (SELECT clip_id FROM temp.rendered_lines);
     CREATE TEMP VIEW rendered_clips AS
         SELECT * FROM main.rendered_clips WHERE clip_id IN (SELECT clip_id FROM temp.rendered_lines);
+    CREATE TEMP VIEW session_tags AS
+        SELECT * FROM main.session_tags WHERE source_id IN (SELECT id FROM temp.sources);
     CREATE TEMP VIEW speakers AS
         SELECT * FROM main.speakers WHERE owner = (SELECT owner FROM temp.viewer);
     CREATE TEMP VIEW vocabulary AS
