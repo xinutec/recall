@@ -50,6 +50,10 @@ const DEVICE_EXEMPT: &[(&str, &str)] = &[
 /// phone does (upload), never a read.
 const DEVICE_TOKEN_PATHS: &[(&str, &str)] = &[("POST", "/api/sessions")];
 
+/// What a recorder's own token may also read, as its owner: the tag names its
+/// meeting picker offers. The shared token names no one, so it reads nothing.
+const RECORDER_READS: &[(&str, &str)] = &[("GET", "/api/tags")];
+
 /// Who is signed in, carried entirely in the cookie.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Session {
@@ -115,6 +119,14 @@ pub fn requires_session(method: &str, path: &str) -> bool {
     }
     let m = method.to_ascii_uppercase();
     !DEVICE_EXEMPT.iter().any(|(em, ep)| *em == m && *ep == path)
+}
+
+#[must_use]
+pub fn recorder_reads(method: &str, path: &str) -> bool {
+    let m = method.to_ascii_uppercase();
+    RECORDER_READS
+        .iter()
+        .any(|(rm, rp)| *rm == m && *rp == path)
 }
 
 #[must_use]
@@ -630,7 +642,7 @@ pub async fn gate(
         let auth = headers
             .get(header::AUTHORIZATION)
             .and_then(|v| v.to_str().ok());
-        if accepts_device_token(&method, &path)
+        if (accepts_device_token(&method, &path) || recorder_reads(&method, &path))
             && let Some(user_id) = recorder()
         {
             request.extensions_mut().insert(Viewer { user_id });

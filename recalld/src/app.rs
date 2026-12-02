@@ -72,6 +72,42 @@ fn labelling() -> Router<Arc<reads::State>> {
         .route("/api/retranscribe/undo", post(retranscribe::undo_route))
 }
 
+/// Uploaded meetings: the list, each one's transcript and what a person does to
+/// it, and the tags.
+fn meetings() -> Router<Arc<reads::State>> {
+    Router::new()
+        .route(
+            "/api/sessions/{source}/assign",
+            post(labels_write::assign_route),
+        )
+        .route(
+            "/api/sessions",
+            get(sessions::sessions_route).post(upload::create_session_route),
+        )
+        .route(
+            "/api/sessions/{source}",
+            patch(sessions::rename_route).delete(sessions::delete_route),
+        )
+        .route(
+            "/api/sessions/{source}/rediarize",
+            post(sessions::rediarize_route),
+        )
+        .route("/api/sessions/{source}/tags", put(sessions::tags_route))
+        .route("/api/tags", get(sessions::tags_in_use_route))
+        .route(
+            "/api/sessions/{source}/language",
+            post(sessions::language_route),
+        )
+        .route(
+            "/api/sessions/{source}/voice",
+            post(sessions::name_voice_route),
+        )
+        .route(
+            "/api/sessions/{source}/transcript",
+            get(sessions::transcript_route),
+        )
+}
+
 /// The browsing plane, behind the SSO gate.
 fn browsing(
     st: webauth::GateState,
@@ -129,35 +165,7 @@ fn browsing(
             delete(devices::outbox_forget_route),
         )
         .merge(labelling())
-        .route(
-            "/api/sessions/{source}/assign",
-            post(labels_write::assign_route),
-        )
-        .route(
-            "/api/sessions",
-            get(sessions::sessions_route).post(upload::create_session_route),
-        )
-        .route(
-            "/api/sessions/{source}",
-            patch(sessions::rename_route).delete(sessions::delete_route),
-        )
-        .route(
-            "/api/sessions/{source}/rediarize",
-            post(sessions::rediarize_route),
-        )
-        .route("/api/sessions/{source}/tags", put(sessions::tags_route))
-        .route(
-            "/api/sessions/{source}/language",
-            post(sessions::language_route),
-        )
-        .route(
-            "/api/sessions/{source}/voice",
-            post(sessions::name_voice_route),
-        )
-        .route(
-            "/api/sessions/{source}/transcript",
-            get(sessions::transcript_route),
-        )
+        .merge(meetings())
         .with_state(read)
         // Its own state: it needs the gate config to record who pressed pause.
         .merge(

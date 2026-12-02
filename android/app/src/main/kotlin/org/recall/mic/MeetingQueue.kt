@@ -12,6 +12,8 @@ import java.time.format.DateTimeFormatter
 data class PendingRecording(
     val audio: File,
     val start: Instant,
+    /** Sent with it, for recall to tag the session ([Tags]). */
+    val tags: List<String> = emptyList(),
 )
 
 /**
@@ -34,7 +36,8 @@ data class OutboxState(
  * One file per recording, `meeting-<local stamp>.ogg`, named for when it was made; recall
  * names the session after the same time, and it is renamed there. Beside it may be
  * `<name>.ogg.failure` ([FAILURE_SUFFIX]): why the last delivery failed, on disk because
- * [MeetingUpload] runs when the app is gone.
+ * [MeetingUpload] runs when the app is gone; and `<name>.ogg.tags` ([TAGS_SUFFIX]), one
+ * tag per line, which moves with it.
  *
  * A recording's state is the directory it is in, since a rename cannot half-happen and
  * survives a reboot:
@@ -55,6 +58,7 @@ object MeetingQueue {
     /** After the audio's full name, so `list`, which matches [AUDIO_SUFFIX] at the end,
      * never takes a note for a recording. */
     const val FAILURE_SUFFIX = ".failure"
+    const val TAGS_SUFFIX = ".tags"
     private const val DIR = "meetings"
     private const val OUTBOX = "outbox"
     private const val UPLOADED = "uploaded"
@@ -134,6 +138,7 @@ object MeetingQueue {
                     start =
                         startFromName(audio.name, zone)
                             ?: Instant.ofEpochMilli(audio.lastModified()),
+                    tags = tags(audio),
                 )
             }
 
@@ -143,7 +148,13 @@ object MeetingQueue {
      */
     fun moveTo(recording: PendingRecording, target: File): PendingRecording? {
         val moved = File(target, recording.audio.name)
-        if (!recording.audio.renameTo(moved)) return null
+        // The tags first, and back if the audio will not go, so neither is left alone.
+        val tags = tagsFile(recording.audio)
+        val tagsMoved = tags.isFile && tags.renameTo(tagsFile(moved))
+        if (!recording.audio.renameTo(moved)) {
+            if (tagsMoved) tagsFile(moved).renameTo(tags)
+            return null
+        }
         clearFailure(recording.audio)
         return recording.copy(audio = moved)
     }
@@ -151,8 +162,28 @@ object MeetingQueue {
     /** Only on the user's say-so. */
     fun delete(recording: PendingRecording) {
         clearFailure(recording.audio)
+        tagsFile(recording.audio).delete()
         recording.audio.delete()
     }
+
+    /** The tags [audio] is sent with. */
+    fun tags(audio: File): List<String> =
+        runCatching { tagsFile(audio).takeIf { it.isFile }?.readLines() }
+            .getOrNull()
+            .orEmpty()
+            .fold(emptyList(), Tags::add)
+
+    /** Replace [audio]'s tags; none removes the file. */
+    fun setTags(audio: File, tags: List<String>) {
+        val file = tagsFile(audio)
+        if (tags.isEmpty()) {
+            file.delete()
+        } else {
+            file.writeText(tags.joinToString("\n", postfix = "\n"))
+        }
+    }
+
+    private fun tagsFile(audio: File) = File(audio.parentFile, audio.name + TAGS_SUFFIX)
 
     /** Why the last delivery of [audio] failed, written beside it. */
     fun noteFailure(audio: File, reason: String) {

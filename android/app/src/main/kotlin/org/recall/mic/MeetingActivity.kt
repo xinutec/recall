@@ -11,22 +11,28 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -43,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -83,6 +90,7 @@ class MeetingActivity : ComponentActivity() {
                     onPlay = { MeetingPlayer.toggle(it.file) },
                     onUpload = ::approve,
                     onDelete = ::discard,
+                    onTags = ::tag,
                     onRetry = { MeetingUpload.enqueue(this) },
                     onBack = { finish() },
                 )
@@ -93,8 +101,30 @@ class MeetingActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         refresh()
+        loadTags()
         // Another try for anything approved: the host may be reachable now.
         MeetingUpload.enqueue(this)
+    }
+
+    /** The cached tags at once, then recall's if it answers. */
+    private fun loadTags() {
+        lifecycleScope.launch {
+            val ctx = this@MeetingActivity
+            MeetingState.setKnownTags(withContext(Dispatchers.IO) { Prefs.knownTags(ctx) })
+            Tags
+                .fetch(Prefs.controlHost(ctx), Prefs.ingestToken(ctx))
+                .onSuccess { tags ->
+                    withContext(Dispatchers.IO) { Prefs.saveKnownTags(ctx, tags) }
+                    MeetingState.setKnownTags(tags)
+                }.onFailure { Log.i(UI_LOG, "meeting tags not fetched: ${it.message}") }
+        }
+    }
+
+    private fun tag(row: RecordingRow, tags: List<String>) {
+        Log.i(UI_LOG, "button: Save tags")
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) { MeetingLibrary.setTags(this@MeetingActivity, row, tags) }
+        }
     }
 
     override fun onStop() {
@@ -155,6 +185,7 @@ fun MeetingScreen(
     onPlay: (RecordingRow) -> Unit,
     onUpload: (RecordingRow) -> Unit,
     onDelete: (RecordingRow) -> Unit,
+    onTags: (RecordingRow, List<String>) -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -164,8 +195,10 @@ fun MeetingScreen(
     val recordings by MeetingState.recordings.collectAsStateWithLifecycle()
     val pending by MeetingState.pending.collectAsStateWithLifecycle()
     val error by MeetingState.error.collectAsStateWithLifecycle()
+    val knownTags by MeetingState.knownTags.collectAsStateWithLifecycle()
     // Deleting cannot be undone, so it asks first.
     var confirmDelete by remember { mutableStateOf<RecordingRow?>(null) }
+    var tagging by remember { mutableStateOf<RecordingRow?>(null) }
 
     // Ticks each second for the elapsed time.
     var now by remember { mutableStateOf(Instant.now()) }
@@ -217,9 +250,22 @@ fun MeetingScreen(
                 onPlay = onPlay,
                 onUpload = onUpload,
                 onDelete = { confirmDelete = it },
+                onTags = { tagging = it },
                 onRetry = onRetry,
             )
         }
+    }
+
+    tagging?.let { row ->
+        TagDialog(
+            current = row.recording.tags,
+            offered = Tags.merge(knownTags, recordings.flatMap { it.recording.tags }),
+            onSave = {
+                onTags(row, it)
+                tagging = null
+            },
+            onDismiss = { tagging = null },
+        )
     }
 
     confirmDelete?.let { row ->
@@ -299,6 +345,7 @@ private fun RecordingList(
     onPlay: (RecordingRow) -> Unit,
     onUpload: (RecordingRow) -> Unit,
     onDelete: (RecordingRow) -> Unit,
+    onTags: (RecordingRow) -> Unit,
     onRetry: () -> Unit,
 ) {
     Text("On this phone", style = MaterialTheme.typography.titleMedium)
@@ -318,7 +365,7 @@ private fun RecordingList(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             recordings.forEachIndexed { index, row ->
                 if (index > 0) HorizontalDivider()
-                RecordingItem(row, onPlay, onUpload, onDelete)
+                RecordingItem(row, onPlay, onUpload, onDelete, onTags)
             }
         }
     }
@@ -355,6 +402,7 @@ private fun RecordingItem(
     onPlay: (RecordingRow) -> Unit,
     onUpload: (RecordingRow) -> Unit,
     onDelete: (RecordingRow) -> Unit,
+    onTags: (RecordingRow) -> Unit,
 ) {
     val playingFile by MeetingPlayer.file.collectAsStateWithLifecycle()
     val playing by MeetingPlayer.playing.collectAsStateWithLifecycle()
@@ -372,6 +420,8 @@ private fun RecordingItem(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+
+        TagRow(row, onTags)
 
         row.failure?.let { why ->
             // Beside the buttons, like the length warning below.
@@ -425,6 +475,102 @@ private fun RecordingItem(
             TextButton(onClick = { onDelete(row) }) { Text("Delete") }
         }
     }
+}
+
+/**
+ * A recording's tags, and on one not yet sent a button to change them; after that they
+ * are recall's, changed there.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TagRow(row: RecordingRow, onTags: (RecordingRow) -> Unit) {
+    val editable = row.state == RecordingState.HELD || row.state == RecordingState.QUEUED
+    val tags = row.recording.tags
+    if (tags.isEmpty() && !editable) return
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        tags.forEach { tag ->
+            Text(
+                "# $tag",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.align(Alignment.CenterVertically),
+            )
+        }
+        if (editable) {
+            TextButton(onClick = { onTags(row) }) {
+                Text(if (tags.isEmpty()) "Add tags" else "Change tags")
+            }
+        }
+    }
+}
+
+/** Pick from the tags recall knows, or type a new one. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TagDialog(
+    current: List<String>,
+    offered: List<String>,
+    onSave: (List<String>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var picked by remember { mutableStateOf(current) }
+    var typed by remember { mutableStateOf("") }
+    val add = {
+        picked = Tags.add(picked, typed)
+        typed = ""
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Tags") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val choices = Tags.merge(offered, picked)
+                if (choices.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        choices.forEach { tag ->
+                            val on = picked.any { it.equals(tag, ignoreCase = true) }
+                            FilterChip(
+                                selected = on,
+                                onClick = {
+                                    picked =
+                                        if (on) {
+                                            picked.filterNot { it.equals(tag, ignoreCase = true) }
+                                        } else {
+                                            picked + tag
+                                        }
+                                },
+                                label = { Text(tag) },
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = typed,
+                    onValueChange = { typed = it },
+                    label = { Text("New tag") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { add() }),
+                    trailingIcon = {
+                        TextButton(onClick = add, enabled = Tags.clean(typed) != null) {
+                            Text("Add")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        // Words typed but not added are meant too.
+        confirmButton = {
+            TextButton(
+                onClick = { onSave(Tags.add(picked, typed)) },
+            ) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** A row's state, where the Upload button would otherwise be. */

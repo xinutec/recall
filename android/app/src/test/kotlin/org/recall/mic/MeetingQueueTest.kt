@@ -85,6 +85,31 @@ class MeetingQueueTest {
     }
 
     @Test
+    fun aRecordingsTagsAreKeptBesideItAndGoWhereItGoes() {
+        val audio = record("meeting-20260703-095050.ogg")
+        MeetingQueue.setTags(audio, listOf("work", "budget review"))
+        val outbox = tmp.newFolder("outbox")
+
+        MeetingQueue.moveTo(MeetingQueue.list(tmp.root, london).single(), outbox)
+
+        val moved = MeetingQueue.list(outbox, london).single()
+        assertEquals(listOf("work", "budget review"), moved.tags)
+        assertEquals("the tags file is no recording", 1, MeetingQueue.list(outbox, london).size)
+        MeetingQueue.delete(moved)
+        assertEquals(emptyList<String>(), outbox.list()!!.toList())
+    }
+
+    @Test
+    fun noTagsLeavesNoFile() {
+        val audio = record("meeting-20260703-095050.ogg")
+        MeetingQueue.setTags(audio, listOf("work"))
+        MeetingQueue.setTags(audio, emptyList())
+
+        assertEquals(listOf(audio.name), tmp.root.list()!!.toList())
+        assertEquals(emptyList<String>(), MeetingQueue.list(tmp.root, london).single().tags)
+    }
+
+    @Test
     fun aShorterCopyOnTheHostIsNotAVerifiedUpload() {
         val tenMinutes = 600_000L
         // A complete post: the two probes differ by milliseconds.

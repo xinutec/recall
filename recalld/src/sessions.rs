@@ -56,6 +56,9 @@ crate::statements! {
         "SELECT tag FROM session_tags WHERE source_id = ?1 ORDER BY tag COLLATE NOCASE";
     DROP_TAGS: Meaning = "DELETE FROM session_tags WHERE source_id = ?1";
     ADD_TAG: Meaning = "INSERT INTO session_tags (source_id, tag) VALUES (?1, ?2)";
+    KEEP_TAG: Meaning = "INSERT OR IGNORE INTO session_tags (source_id, tag) VALUES (?1, ?2)";
+    TAGS_IN_USE: Meaning =
+        "SELECT MIN(tag) FROM session_tags GROUP BY tag COLLATE NOCASE ORDER BY 1 COLLATE NOCASE";
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq, ts_rs::TS)]
@@ -108,10 +111,7 @@ pub fn sessions(conn: &Connection) -> rusqlite::Result<SessionsOut> {
         session.language = crate::labels_write::language_of(conn, &session.id)
             .map_err(|err| rusqlite::Error::ToSqlConversionFailure(err.into()))?
             .map(|l| l.code().to_owned());
-        session.tags = TAGS_OF
-            .prepare(conn)?
-            .query_map([&session.id], |r| r.get(0))?
-            .collect::<rusqlite::Result<_>>()?;
+        session.tags = tags_of(conn, &session.id)?;
     }
     Ok(SessionsOut { items })
 }
@@ -220,6 +220,38 @@ pub fn set_tags(conn: &Connection, source: &str, tags: &[Tag]) -> Result<(), Ses
     }
     tx.commit()?;
     Ok(())
+}
+
+/// `source`'s tags, alphabetical.
+pub fn tags_of(conn: &Connection, source: &str) -> rusqlite::Result<Vec<String>> {
+    TAGS_OF
+        .prepare(conn)?
+        .query_map([source], |r| r.get(0))?
+        .collect()
+}
+
+/// Give `source` each of `tags` it lacks, keeping those it has: an upload sent
+/// again must not undo a tag set since.
+pub fn add_tags(conn: &Connection, source: &str, tags: &[Tag]) -> rusqlite::Result<()> {
+    for tag in tags {
+        KEEP_TAG.execute(conn, (source, tag.as_str()))?;
+    }
+    Ok(())
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq, ts_rs::TS)]
+#[ts(export, rename = "TagList")]
+pub struct TagsOut {
+    /// Every tag on the asker's sessions, once whatever its case, in order.
+    pub items: Vec<String>,
+}
+
+pub fn tags_in_use(conn: &Connection) -> rusqlite::Result<TagsOut> {
+    let items = TAGS_IN_USE
+        .prepare(conn)?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(TagsOut { items })
 }
 
 /// Diarize a whole session again: its finished diarize jobs are re-queued, and
@@ -405,6 +437,19 @@ pub async fn sessions_route(
     let root = st.root.clone();
     route::json("sessions", move || {
         sessions(&reads::open_as(&root, viewer.as_ref())?)
+    })
+    .await
+}
+
+/// `GET /api/tags`: the names a phone's picker offers.
+pub async fn tags_in_use_route(
+    State(st): State<Arc<reads::State>>,
+    asked: crate::webauth::Asked,
+) -> Response {
+    let viewer = crate::webauth::viewer(asked);
+    let root = st.root.clone();
+    route::json("tags", move || {
+        tags_in_use(&reads::open_as(&root, viewer.as_ref())?)
     })
     .await
 }

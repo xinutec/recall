@@ -73,6 +73,15 @@ object MeetingLibrary {
         refresh(ctx)
     }
 
+    /** Set the tags a recording not yet sent goes with. */
+    fun setTags(ctx: Context, row: RecordingRow, tags: List<String>) {
+        if (row.state != RecordingState.HELD && row.state != RecordingState.QUEUED) return
+        runCatching { MeetingQueue.setTags(row.file, tags) }
+            .onFailure { MeetingState.setError("Couldn't save the tags.") }
+        Log.i(UI_LOG, "meeting tagged: ${row.file.name} (${tags.size} tags)")
+        refresh(ctx)
+    }
+
     /** Delete a recording from the phone. */
     fun delete(ctx: Context, row: RecordingRow) {
         if (MeetingPlayer.playingFile() == row.file) MeetingPlayer.stop()

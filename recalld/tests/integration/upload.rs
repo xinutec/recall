@@ -879,3 +879,92 @@ async fn a_recorders_upload_is_its_owners() {
         .expect("the session");
     assert_eq!(owner.as_deref(), Some("a"));
 }
+
+/// A phone's meeting can carry tags: each is added to the session, and an
+/// upload again adds, never takes one away that was set since.
+#[tokio::test]
+async fn an_uploads_tags_are_added_to_its_session() {
+    let dir = scratch();
+    let clip = dir.path().join("phone.flac");
+    if !make_flac(&clip, 2.0) {
+        eprintln!("skipped: no ffmpeg on this host");
+        return;
+    }
+    let bytes = std::fs::read(&clip).expect("read");
+    let start = "2026-07-03T09:50:00+01:00";
+    let send = |tags: &'static [&'static str]| {
+        let mut fields = vec![("start", start)];
+        fields.extend(tags.iter().map(|t| ("tag", *t)));
+        let (ctype, body) = multipart_fields("phone.flac", &bytes, &fields);
+        let app = gated(dir.path());
+        async move {
+            let response = app
+                .oneshot(
+                    Request::post("/api/sessions")
+                        .header("content-type", ctype)
+                        .header("cookie", cookie())
+                        .body(Body::from(body))
+                        .unwrap(),
+                )
+                .await
+                .expect("call");
+            let status = response.status();
+            let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+                .await
+                .expect("body");
+            (status, String::from_utf8_lossy(&bytes).into_owned())
+        }
+    };
+    let tags = || -> Vec<String> {
+        let conn = Connection::open(dir.path().join("recall.sqlite")).expect("db");
+        let mut stmt = conn
+            .prepare("SELECT tag FROM session_tags ORDER BY tag")
+            .expect("prepare");
+        stmt.query_map([], |r| r.get(0))
+            .expect("rows")
+            .map(Result::unwrap)
+            .collect()
+    };
+
+    let (status, text) = send(&["work", " planning "]).await;
+    assert_eq!(status, 200, "{text}");
+    assert!(
+        text.contains("\"planning\""),
+        "the answer carries them: {text}"
+    );
+    assert_eq!(tags(), ["planning", "work"]);
+
+    Connection::open(dir.path().join("recall.sqlite"))
+        .expect("db")
+        .execute(
+            "INSERT INTO session_tags SELECT source_id, 'budget' FROM session_tags LIMIT 1",
+            [],
+        )
+        .expect("tagged on the web since");
+    let (status, _) = send(&["Work"]).await;
+    assert_eq!(status, 200);
+    assert_eq!(tags(), ["budget", "planning", "work"]);
+
+    let (status, _) = send(&["   "]).await;
+    assert_eq!(status, 400, "an empty tag is refused, not dropped");
+}
+
+/// The shared device token uploads and nothing more: it reads no tags.
+#[tokio::test]
+async fn the_shared_device_token_reads_no_tags() {
+    let dir = scratch();
+    let app = gated_for(dir.path(), &["user"], Some("shared"), None);
+
+    let status = app
+        .oneshot(
+            Request::get("/api/tags")
+                .header("authorization", "Bearer shared")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .expect("call")
+        .status();
+
+    assert_eq!(status, 401);
+}

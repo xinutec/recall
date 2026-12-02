@@ -70,6 +70,20 @@ object ShareUpload {
                 ).toMillis()
         }.getOrDefault(0L)
 
+    /** The form before the audio's bytes: the start, one `tag` field per tag, then the
+     * audio part's header. */
+    fun formHead(boundary: String, start: Instant, filename: String, tags: List<String>): String =
+        buildString {
+            fun field(name: String, value: String) =
+                append(
+                    "--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n",
+                )
+            field("start", DateTimeFormatter.ISO_INSTANT.format(start))
+            tags.forEach { field("tag", it) }
+            append("--$boundary\r\nContent-Disposition: form-data; name=\"audio\"; ")
+            append("filename=\"$filename\"\r\nContent-Type: application/octet-stream\r\n\r\n")
+        }
+
     /** POST `file` to /api/sessions as multipart, streamed. No title: the server names
      * the session after its start.
      *
@@ -81,6 +95,7 @@ object ShareUpload {
         filename: String,
         start: Instant,
         token: String = "",
+        tags: List<String> = emptyList(),
     ): Result<UploadedSession> =
         withContext(Dispatchers.IO) {
             runCatching {
@@ -104,15 +119,7 @@ object ShareUpload {
                         }
                     }
                 conn.outputStream.use { out ->
-                    val header =
-                        "--$boundary\r\n" +
-                            "Content-Disposition: form-data; name=\"start\"\r\n\r\n" +
-                            DateTimeFormatter.ISO_INSTANT.format(start) + "\r\n" +
-                            "--$boundary\r\n" +
-                            "Content-Disposition: form-data; name=\"audio\"; " +
-                            "filename=\"$filename\"\r\n" +
-                            "Content-Type: application/octet-stream\r\n\r\n"
-                    out.write(header.toByteArray())
+                    out.write(formHead(boundary, start, filename, tags).toByteArray())
                     file.inputStream().use { it.copyTo(out) }
                     out.write("\r\n--$boundary--\r\n".toByteArray())
                 }

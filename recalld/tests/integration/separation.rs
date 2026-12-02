@@ -112,7 +112,8 @@ async fn world() -> (Fleet, A) {
     f.meaning
         .execute_batch(
             "UPDATE sources SET owner = 'a' WHERE id IN ('phone-a', 'meeting-a1');
-             UPDATE sources SET owner = 'b' WHERE id = 'phone-b';",
+             UPDATE sources SET owner = 'b' WHERE id = 'phone-b';
+             INSERT INTO session_tags (source_id, tag) VALUES ('meeting-a1', 'marmalade');",
         )
         .expect("owners");
     f.refresh();
@@ -325,6 +326,7 @@ fn case(route: &str, a: &A) -> Option<Case> {
         "GET /api/review" => Read("/api/review".into()),
         "GET /api/sources" => Read("/api/sources".into()),
         "GET /api/sessions" => Read("/api/sessions".into()),
+        "GET /api/tags" => Read("/api/tags".into()),
         "GET /api/sessions/{source}/transcript" => Read(session("/transcript")),
         "GET /api/speakers" => Read("/api/speakers".into()),
         "GET /api/corrections" => Read("/api/corrections".into()),
@@ -567,6 +569,22 @@ async fn a_recorder_speaks_for_its_sources_owner() {
     );
     let (_, nobody) = list(None).await;
     assert!(!nobody.contains("phone-"), "{nobody}");
+}
+
+/// A recorder reads its owner's tag names, for its own picker, and nothing
+/// without a credential.
+#[tokio::test]
+async fn a_recorder_reads_its_owners_tags_only() {
+    let (f, _) = world().await;
+    let tags = |token| as_recorder(&f, token, Request::get("/api/tags"), Body::empty());
+    let (status, mine) = tags(Some("token-a")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(mine.contains("marmalade"), "{mine}");
+    let (status, theirs) = tags(Some("token-b")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!theirs.contains("marmalade"), "{theirs}");
+    let (status, _) = tags(None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
 /// Each person's window is their own: B recording leaves A off, and the

@@ -34,6 +34,14 @@ object MeetingState {
     private val _pending = MutableStateFlow(0)
     val pending: StateFlow<Int> = _pending.asStateFlow()
 
+    /** The tags the picker offers: the owner's from recall, and any on the phone. */
+    private val _knownTags = MutableStateFlow<List<String>>(emptyList())
+    val knownTags: StateFlow<List<String>> = _knownTags.asStateFlow()
+
+    fun setKnownTags(value: List<String>) {
+        _knownTags.value = value
+    }
+
     /** The last error, for the screen; cleared when a recording starts. */
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()

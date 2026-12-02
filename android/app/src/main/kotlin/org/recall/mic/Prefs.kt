@@ -16,6 +16,7 @@ object Prefs {
     private const val KEY_DEVICE_ID = "device_id"
     private const val KEY_DEVICE_TOKEN = "device_token"
     private const val KEY_INGEST_TOKEN = "ingest_token"
+    private const val KEY_KNOWN_TAGS = "known_tags"
 
     // From the version where the id was typed in; kept so the source stays the same.
     private const val KEY_LEGACY_SOURCE_ID = "source_id"
@@ -72,6 +73,18 @@ object Prefs {
     /** The bearer for a meeting upload: this phone's own token, which files the meeting
      * under its owner, else the shared [deviceToken]. */
     fun uploadToken(ctx: Context): String = ingestToken(ctx).ifBlank { deviceToken(ctx) }
+
+    /** The owner's tags as recall last gave them, for the picker out of its reach. */
+    fun knownTags(ctx: Context): List<String> =
+        prefs(ctx)
+            .getString(KEY_KNOWN_TAGS, "")
+            .orEmpty()
+            .lines()
+            .filter { it.isNotBlank() }
+
+    fun saveKnownTags(ctx: Context, tags: List<String>) {
+        prefs(ctx).edit().putString(KEY_KNOWN_TAGS, tags.joinToString("\n")).apply()
+    }
 
     fun saveIngestToken(ctx: Context, token: String) {
         prefs(ctx).edit().putString(KEY_INGEST_TOKEN, token.trim()).apply()

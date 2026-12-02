@@ -303,6 +303,7 @@ pub fn created(
     started: DateTime<Utc>,
     duration_s: f64,
     language: Option<transcript::Language>,
+    tags: Vec<String>,
 ) -> crate::sessions::SessionOut {
     let end = started + chrono::Duration::microseconds((duration_s * 1e6).round() as i64);
     crate::sessions::SessionOut {
@@ -313,7 +314,7 @@ pub fn created(
         turn_count: 0,
         speakers: Vec::new(),
         language: language.map(|l| l.code().to_owned()),
-        tags: Vec::new(),
+        tags,
     }
 }
 
@@ -344,12 +345,15 @@ struct Form {
     start: String,
     /// `nl`, `en`, or empty for the model's guess (`sessions::parse_language`).
     language: String,
+    /// Each `tag` field (`sessions::parse_tags`).
+    tags: Vec<String>,
 }
 
 #[expect(clippy::result_large_err, reason = "the Err is the HTTP response")]
 async fn read_form(mut parts: Multipart) -> Result<Form, Response> {
     let (mut filename, mut bytes, mut title, mut start, mut language) =
         (None, None, String::new(), String::new(), String::new());
+    let mut tags = Vec::new();
     loop {
         let field = match parts.next_field().await {
             Ok(Some(field)) => field,
@@ -380,6 +384,8 @@ async fn read_form(mut parts: Multipart) -> Result<Form, Response> {
             "title" => title = field.text().await.unwrap_or_default(),
             "start" => start = field.text().await.unwrap_or_default(),
             "language" => language = field.text().await.unwrap_or_default(),
+            // One field per tag, so a tag may hold any character.
+            "tag" => tags.push(field.text().await.unwrap_or_default()),
             _ => {}
         }
     }
@@ -392,6 +398,31 @@ async fn read_form(mut parts: Multipart) -> Result<Form, Response> {
         title,
         start,
         language,
+        tags,
+    })
+}
+
+/// What a form says, once every field is one recall accepts.
+struct Checked {
+    started: DateTime<Utc>,
+    suffix: String,
+    language: Option<transcript::Language>,
+    tags: Vec<crate::sessions::Tag>,
+}
+
+/// The form's fields as recall keeps them, or why one is refused.
+fn check(form: &Form) -> Result<Checked, String> {
+    let started = started_at(form.start.trim())
+        .map_err(|_| "a valid ISO 8601 time is required".to_owned())?;
+    let suffix = suffix_of(&form.filename);
+    if !is_supported(&suffix) {
+        return Err(format!("unsupported audio type {suffix:?}"));
+    }
+    Ok(Checked {
+        started,
+        suffix,
+        language: crate::sessions::parse_language(Some(&form.language))?,
+        tags: crate::sessions::parse_tags(&form.tags)?,
     })
 }
 
@@ -400,25 +431,19 @@ pub async fn create_session_route(
     viewer: Option<axum::Extension<crate::webauth::Viewer>>,
     parts: Multipart,
 ) -> Response {
-    // The uploader's; an upload by device token is nobody's until claimed.
+    // The uploader's: the gate admits no upload without someone to own it.
     let owner = viewer.map(|axum::Extension(v)| v.user_id);
     let form = match read_form(parts).await {
         Ok(form) => form,
         Err(response) => return response,
     };
-    let Ok(started) = started_at(form.start.trim()) else {
-        return (StatusCode::BAD_REQUEST, "a valid ISO 8601 time is required").into_response();
-    };
-    let suffix = suffix_of(&form.filename);
-    if !is_supported(&suffix) {
-        return (
-            StatusCode::BAD_REQUEST,
-            format!("unsupported audio type {suffix:?}"),
-        )
-            .into_response();
-    }
-    let language = match crate::sessions::parse_language(Some(&form.language)) {
-        Ok(language) => language,
+    let Checked {
+        started,
+        suffix,
+        language,
+        tags,
+    } = match check(&form) {
+        Ok(checked) => checked,
         Err(why) => return (StatusCode::BAD_REQUEST, why).into_response(),
     };
     let root = st.root.clone();
@@ -472,7 +497,16 @@ pub async fn create_session_route(
                 &crate::ingest::sha256_hex(&form.bytes),
                 Utc::now(),
             )?;
-            Ok(created(&source, &name, started, media.duration_s, language))
+            crate::sessions::add_tags(&meaning, &source, &tags)?;
+            let tags = crate::sessions::tags_of(&meaning, &source)?;
+            Ok(created(
+                &source,
+                &name,
+                started,
+                media.duration_s,
+                language,
+                tags,
+            ))
         },
     );
 

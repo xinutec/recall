@@ -73,6 +73,26 @@ class ShareUploadTest {
     }
 
     @Test
+    fun theFormCarriesTheStartAndOneFieldPerTagBeforeTheAudio() {
+        val head =
+            ShareUpload.formHead(
+                "B",
+                Instant.parse("2026-07-03T08:50:50Z"),
+                "meeting.ogg",
+                listOf("work", "1:1"),
+            )
+        val part = "--B\r\nContent-Disposition: form-data; name="
+        assertEquals(
+            "$part\"start\"\r\n\r\n2026-07-03T08:50:50Z\r\n" +
+                "$part\"tag\"\r\n\r\nwork\r\n" +
+                "$part\"tag\"\r\n\r\n1:1\r\n" +
+                "$part\"audio\"; filename=\"meeting.ogg\"\r\n" +
+                "Content-Type: application/octet-stream\r\n\r\n",
+            head,
+        )
+    }
+
+    @Test
     fun fallsBackToLastModifiedThenNow() {
         val now = Instant.parse("2026-07-03T20:00:00Z")
         val modified = Instant.parse("2026-07-03T19:00:00Z").toEpochMilli()

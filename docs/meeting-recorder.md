@@ -55,14 +55,26 @@ the screen opens, or the mic stream connects. The app shows how many wait.
 One file per recording, `meeting-<local stamp>.ogg`, no title or sidecar; the
 server names the session from `start`, and a name, if wanted, is given in recall.
 
+## Tags
+
+A held or queued recording carries tags in `<name>.ogg.tags`, one per line,
+which moves with it from directory to directory and goes up as one `tag` field
+each. After the upload they are recall's, changed there. The picker offers the
+owner's tags from `GET /api/tags`, cached in `Prefs` for when recall is out of
+reach, and any on the phone's own recordings.
+
 ## Credentials
 
 `POST /api/sessions` sits behind the web sign-in, which a phone cannot do. The
-phone sends `RECALL_DEVICE_TOKEN` as a bearer (Settings, "upload token"; blank
-sends none), accepted on `POST /api/sessions` only: not the sync token, which
-opens all of `/sync/*`, and not the login-free list, which suits a pause button
-but not a 40 MB upload. `POST /api/devices/outbox` is login-free, since it
-reports failed uploads, a bad token included.
+phone sends its own ingest token as a bearer, which says whose phone it is, so
+the meeting is filed under the source's owner and the same token reads that
+owner's tag names. Without one it falls back to `RECALL_DEVICE_TOKEN`
+(Settings, "upload token"), which names nobody: recall accepts it only while
+one person may sign in, on `POST /api/sessions` only, and it reads no tags.
+Neither is the sync token, which opens all of `/sync/*`, nor the login-free
+list, which suits a pause button but not a 40 MB upload. `POST
+/api/devices/outbox` is login-free, since it reports failed uploads, a bad token
+included.
 
 Uploads go to the control host (`Prefs.controlHost`), not the recorder host.
 

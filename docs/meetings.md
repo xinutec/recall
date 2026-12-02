@@ -34,6 +34,11 @@ anything apart: whoever sees a session sees its tags. One per spelling whatever
 its case. The Sessions page shows the tags in use as a filter row; a session is
 shown if it has every picked tag.
 
+An upload may carry tags, one `tag` field each; they are added to the session,
+never replacing any, so a phone sending a recording again cannot undo a tag set
+since. The phone's picker reads the owner's tag names from `GET /api/tags` with
+its own token ([meeting-recorder.md](meeting-recorder.md)).
+
 ## Reading it
 
 The session screen, or `recall-cli sessions` and

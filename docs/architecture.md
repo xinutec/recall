@@ -317,7 +317,7 @@ cost is the window, not the audio.
 | browsing | Nextcloud SSO session | read and write the app's API |
 | recording control | none (network-gated) | the recording window, liveness, heartbeats |
 | device upload | `RECALL_DEVICE_TOKEN` | `POST /api/sessions` only |
-| ingest | per-device token | `PUT` its own source's segments; nothing else |
+| ingest | per-device token | `PUT` its own source's segments; as the source's owner, upload a meeting and read their tag names (`GET /api/tags`) |
 | sync | `RECALL_SYNC_TOKEN` | the Mac's reads: the queue, blobs, the vocabulary prompt, the live tier's numbers, and the capture handshake |
 
 Unconfigured means open for dev and tests, except the browsing and sync planes,

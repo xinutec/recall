@@ -38,8 +38,14 @@ class MeetingUpload(
         var stuck = false
         for (recording in queue) {
             ShareUpload
-                .upload(host, recording.audio, recording.audio.name, recording.start, token)
-                .onSuccess { file(recording, it) }
+                .upload(
+                    host,
+                    recording.audio,
+                    recording.audio.name,
+                    recording.start,
+                    token,
+                    recording.tags,
+                ).onSuccess { file(recording, it) }
                 .onFailure {
                     Log.w(UI_LOG, "meeting upload failed: ${recording.audio.name}: ${it.message}")
                     // Beside the recording, for the screen to show.
