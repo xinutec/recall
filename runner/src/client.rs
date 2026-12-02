@@ -29,13 +29,28 @@ pub struct Client {
     agent: ureq::Agent,
 }
 
+/// How long the socket may stay silent mid-request. Per read, so a long blob
+/// that keeps arriving is never cut off; a server that has stopped answering is.
+const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+
 impl Client {
     #[must_use]
     pub fn new(base: &str, token: &str) -> Self {
+        Self::with_read_timeout(base, token, READ_TIMEOUT)
+    }
+
+    /// [`Self::new`], giving up on a socket silent for `read`.
+    #[must_use]
+    pub fn with_read_timeout(base: &str, token: &str, read: std::time::Duration) -> Self {
         Self {
             base: base.trim_end_matches('/').to_owned(),
             token: token.to_owned(),
-            agent: ureq::AgentBuilder::new().build(),
+            agent: ureq::AgentBuilder::new()
+                .timeout_connect(CONNECT_TIMEOUT)
+                .timeout_read(read)
+                .timeout_write(read)
+                .build(),
         }
     }
 
