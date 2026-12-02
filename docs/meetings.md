@@ -28,15 +28,20 @@ sets the old lines aside. No automatic guess measured better (#1470).
 
 ## Tags
 
-A session carries any number of tags (`session_tags`), set from its menu or
-`recall-cli tag <session> <tag>...`, for marking and filtering, not for keeping
-anything apart: whoever sees a session sees its tags. One per spelling whatever
-its case. The Sessions page shows the tags in use as a filter row; a session is
-shown if it has every picked tag.
+Tags mark sessions for filtering, not for keeping anything apart: whoever sees
+a session sees its tags. Each person makes their own on the Tags page (`tags`:
+a name, one per owner whatever its case, a colour and a description), and a
+session points at them (`session_tags`), so renaming or recolouring a tag
+changes every session that has it, and deleting one takes it off them all.
+Tags are only picked elsewhere, never typed: from a session's menu, or
+`recall-cli tag <session> <name>...`; `recall-cli tags` lists them. The
+Sessions page shows the tags in use as a filter row; a session is shown if it
+has every picked tag.
 
-An upload may carry tags, one `tag` field each; they are added to the session,
-never replacing any, so a phone sending a recording again cannot undo a tag set
-since. The phone's picker reads the owner's tag names from `GET /api/tags` with
+An upload may carry tags, one `tag` field each holding a tag's id; those of the
+session's owner are added, never replacing any, so a phone sending a recording
+again cannot undo a tag set since, and a tag deleted while a recording waited is
+passed over. The phone's picker reads the owner's tags from `GET /api/tags` with
 its own token ([meeting-recorder.md](meeting-recorder.md)).
 
 ## Reading it

@@ -79,13 +79,13 @@ class ShareUploadTest {
                 "B",
                 Instant.parse("2026-07-03T08:50:50Z"),
                 "meeting.ogg",
-                listOf("work", "1:1"),
+                listOf(1L, 3L),
             )
         val part = "--B\r\nContent-Disposition: form-data; name="
         assertEquals(
             "$part\"start\"\r\n\r\n2026-07-03T08:50:50Z\r\n" +
-                "$part\"tag\"\r\n\r\nwork\r\n" +
-                "$part\"tag\"\r\n\r\n1:1\r\n" +
+                "$part\"tag\"\r\n\r\n1\r\n" +
+                "$part\"tag\"\r\n\r\n3\r\n" +
                 "$part\"audio\"; filename=\"meeting.ogg\"\r\n" +
                 "Content-Type: application/octet-stream\r\n\r\n",
             head,

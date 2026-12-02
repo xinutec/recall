@@ -113,7 +113,8 @@ async fn world() -> (Fleet, A) {
         .execute_batch(
             "UPDATE sources SET owner = 'a' WHERE id IN ('phone-a', 'meeting-a1');
              UPDATE sources SET owner = 'b' WHERE id = 'phone-b';
-             INSERT INTO session_tags (source_id, tag) VALUES ('meeting-a1', 'marmalade');",
+             INSERT INTO tags (id, owner, name, color) VALUES (1, 'a', 'marmalade', 'ededed');
+             INSERT INTO session_tags (source_id, tag_id) VALUES ('meeting-a1', 1);",
         )
         .expect("owners");
     f.refresh();
@@ -371,9 +372,13 @@ fn case(route: &str, a: &A) -> Option<Case> {
         "PATCH /api/sessions/{source}" => Write(session(""), Some(json!({"title": "taken"}))),
         "DELETE /api/sessions/{source}" => Write(session(""), None),
         "POST /api/sessions/{source}/rediarize" => Write(session("/rediarize"), None),
-        "PUT /api/sessions/{source}/tags" => {
-            Write(session("/tags"), Some(json!({"tags": ["taken"]})))
-        }
+        "PUT /api/sessions/{source}/tags" => Write(session("/tags"), Some(json!({"tags": [1]}))),
+        "PATCH /api/tags/{id}" => Write(
+            "/api/tags/1".into(),
+            Some(json!({"name": "taken", "color": "000000"})),
+        ),
+        "DELETE /api/tags/{id}" => Write("/api/tags/1".into(), None),
+        "POST /api/tags" => Global("makes a tag of the asker's own; GET shows only one's own"),
         "POST /api/sessions/{source}/language" => {
             Write(session("/language"), Some(json!({"language": "en"})))
         }

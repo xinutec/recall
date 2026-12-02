@@ -74,7 +74,7 @@ object MeetingLibrary {
     }
 
     /** Set the tags a recording not yet sent goes with. */
-    fun setTags(ctx: Context, row: RecordingRow, tags: List<String>) {
+    fun setTags(ctx: Context, row: RecordingRow, tags: List<Long>) {
         if (row.state != RecordingState.HELD && row.state != RecordingState.QUEUED) return
         runCatching { MeetingQueue.setTags(row.file, tags) }
             .onFailure { MeetingState.setError("Couldn't save the tags.") }

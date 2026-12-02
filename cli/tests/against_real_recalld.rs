@@ -388,13 +388,25 @@ fn a_tagged_session_lists_and_prints_its_tags() {
     as_upload_session(dir.path(), "Tuesday call");
     let api = Api::new(&serve(dir.path()), Some(session()));
 
-    api.set_tags("usb", &["work".to_owned(), " Planning ".to_owned()])
+    let work = api.create_tag("work", "#1F883D", "").expect("work");
+    let planning = api
+        .create_tag(" Planning ", "d73a4a", "quarterly")
+        .expect("planning");
+    assert_eq!(work.color, "1f883d");
+
+    api.set_tags("usb", &[work.id, planning.id])
         .expect("tagged");
 
     let items = api.sessions().expect("sessions");
-    assert_eq!(items[0].tags, ["Planning", "work"], "trimmed and in order");
+    let names: Vec<&str> = items[0].tags.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["Planning", "work"], "trimmed and in order");
     let rendered = render::sessions(&items);
     assert!(rendered.ends_with("[Planning, work]"), "got: {rendered}");
+    let listed = render::tags(&api.tags().expect("tags"));
+    assert!(
+        listed.contains("#d73a4a     1 sessions  quarterly"),
+        "got: {listed}"
+    );
 }
 
 #[test]

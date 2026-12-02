@@ -5,6 +5,7 @@ import { Labels } from './features/labels';
 import { Search } from './features/search';
 import { Session } from './features/session';
 import { Sessions } from './features/sessions';
+import { Tags } from './features/tags';
 import { Timeline } from './features/timeline';
 
 // Every route but the root says where it sits (@xinutec/ui-scaffold): `top` for a
@@ -21,6 +22,12 @@ export const routes: Routes = [
     path: 'sessions/:id',
     title: 'recall · session',
     component: Session,
+    data: { up: { path: '/sessions', label: 'Sessions' } },
+  },
+  {
+    path: 'tags',
+    title: 'recall · tags',
+    component: Tags,
     data: { up: { path: '/sessions', label: 'Sessions' } },
   },
   { path: '**', redirectTo: '' },

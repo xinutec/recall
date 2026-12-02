@@ -303,7 +303,7 @@ pub fn created(
     started: DateTime<Utc>,
     duration_s: f64,
     language: Option<transcript::Language>,
-    tags: Vec<String>,
+    tags: Vec<crate::tags::SessionTag>,
 ) -> crate::sessions::SessionOut {
     let end = started + chrono::Duration::microseconds((duration_s * 1e6).round() as i64);
     crate::sessions::SessionOut {
@@ -345,7 +345,7 @@ struct Form {
     start: String,
     /// `nl`, `en`, or empty for the model's guess (`sessions::parse_language`).
     language: String,
-    /// Each `tag` field (`sessions::parse_tags`).
+    /// Each `tag` field: a tag's id (`tags::parse_ids`).
     tags: Vec<String>,
 }
 
@@ -407,7 +407,7 @@ struct Checked {
     started: DateTime<Utc>,
     suffix: String,
     language: Option<transcript::Language>,
-    tags: Vec<crate::sessions::Tag>,
+    tags: Vec<i64>,
 }
 
 /// The form's fields as recall keeps them, or why one is refused.
@@ -422,7 +422,7 @@ fn check(form: &Form) -> Result<Checked, String> {
         started,
         suffix,
         language: crate::sessions::parse_language(Some(&form.language))?,
-        tags: crate::sessions::parse_tags(&form.tags)?,
+        tags: crate::tags::parse_ids(&form.tags)?,
     })
 }
 
@@ -497,8 +497,8 @@ pub async fn create_session_route(
                 &crate::ingest::sha256_hex(&form.bytes),
                 Utc::now(),
             )?;
-            crate::sessions::add_tags(&meaning, &source, &tags)?;
-            let tags = crate::sessions::tags_of(&meaning, &source)?;
+            crate::tags::add_for_upload(&meaning, &source, &tags)?;
+            let tags = crate::tags::of_session(&meaning, &source)?;
             Ok(created(
                 &source,
                 &name,

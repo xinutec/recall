@@ -43,6 +43,7 @@ mod speech;
 mod sql;
 mod sync;
 mod sync_reads;
+mod tags;
 mod tokens;
 mod upload;
 mod verify;

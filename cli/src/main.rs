@@ -82,7 +82,10 @@ enum Command {
         #[command(flatten)]
         apply: Apply,
     },
-    /// Replace a session's tags; none clears them.
+    /// Your tags: name, colour, sessions, description.
+    Tags,
+    /// Replace a session's tags, named; none clears them. Tags are made on the
+    /// Tags page.
     Tag {
         session: String,
         tags: Vec<String>,
@@ -174,6 +177,7 @@ fn run(api: &Api, command: Command) -> Result<bool, Error> {
             fix,
             apply,
         } => correct(api, id.zip(text), session, &fix, apply.yes),
+        Command::Tags => tags(api),
         Command::Tag {
             session,
             tags,
@@ -437,19 +441,40 @@ fn retranscribe(
     Ok(skipped.is_empty())
 }
 
+fn tags(api: &Api) -> Result<bool, Error> {
+    let items = api.tags()?;
+    println!("{}", render::tags(&items));
+    Ok(!items.is_empty())
+}
+
 /// Gated by `--apply` like `correct`.
-fn tag(api: &Api, source: &str, tags: &[String], apply: bool) -> Result<bool, Error> {
+fn tag(api: &Api, source: &str, names: &[String], apply: bool) -> Result<bool, Error> {
     let Some(current) = api.sessions()?.into_iter().find(|s| s.id == source) else {
         println!("no session {source:?}");
         return Ok(false);
     };
-    println!(
-        "{source}: [{}] -> [{}]",
-        current.tags.join(", "),
-        tags.join(", ")
-    );
+    let known = api.tags()?;
+    let mut ids = Vec::new();
+    for name in names {
+        let Some(tag) = known
+            .iter()
+            .find(|t| t.name.eq_ignore_ascii_case(name.trim()))
+        else {
+            let have: Vec<&str> = known.iter().map(|t| t.name.as_str()).collect();
+            println!("no tag {name:?}; yours are: {}", have.join(", "));
+            return Ok(false);
+        };
+        ids.push(tag.id);
+    }
+    let now: Vec<&str> = current.tags.iter().map(|t| t.name.as_str()).collect();
+    let then: Vec<&str> = known
+        .iter()
+        .filter(|t| ids.contains(&t.id))
+        .map(|t| t.name.as_str())
+        .collect();
+    println!("{source}: [{}] -> [{}]", now.join(", "), then.join(", "));
     if apply {
-        api.set_tags(source, tags)?;
+        api.set_tags(source, &ids)?;
         println!("   -> tagged");
     } else {
         println!("\nDRY-RUN only — nothing written. Re-run with --apply to commit.");

@@ -65,15 +65,6 @@
     min-width: 12rem;
   }
 
-  // The chips need the width; both buttons go under them together.
-  .tagging {
-    justify-content: flex-end;
-  }
-
-  .tags {
-    flex: 1 1 100%;
-  }
-
   .confirm .warn {
     flex: 1;
     min-width: 12rem;
@@ -121,4 +112,19 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem;
+}
+
+// A tag's colour in its menu row.
+.dot {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.5rem;
+  border-radius: 50%;
+}
+
+.menu-hint {
+  margin: 0.5rem 1rem;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
 }

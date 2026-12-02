@@ -5,6 +5,7 @@
     "/check",
     "/labels",
     "/sessions",
-    "/sessions/:id"
+    "/sessions/:id",
+    "/tags"
   ]
 }

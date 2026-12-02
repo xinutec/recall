@@ -72,14 +72,14 @@ object ShareUpload {
 
     /** The form before the audio's bytes: the start, one `tag` field per tag, then the
      * audio part's header. */
-    fun formHead(boundary: String, start: Instant, filename: String, tags: List<String>): String =
+    fun formHead(boundary: String, start: Instant, filename: String, tags: List<Long>): String =
         buildString {
             fun field(name: String, value: String) =
                 append(
                     "--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n",
                 )
             field("start", DateTimeFormatter.ISO_INSTANT.format(start))
-            tags.forEach { field("tag", it) }
+            tags.forEach { field("tag", it.toString()) }
             append("--$boundary\r\nContent-Disposition: form-data; name=\"audio\"; ")
             append("filename=\"$filename\"\r\nContent-Type: application/octet-stream\r\n\r\n")
         }
@@ -95,7 +95,7 @@ object ShareUpload {
         filename: String,
         start: Instant,
         token: String = "",
-        tags: List<String> = emptyList(),
+        tags: List<Long> = emptyList(),
     ): Result<UploadedSession> =
         withContext(Dispatchers.IO) {
             runCatching {

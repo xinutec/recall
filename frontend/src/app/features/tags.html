@@ -1,0 +1,147 @@
+<section class="page">
+  <header class="head">
+    <div>
+      <h2>Tags</h2>
+      <span class="sub">Mark sessions to find them again</span>
+    </div>
+    <button mat-flat-button (click)="startNew()" [disabled]="draft()?.id === null">
+      <mat-icon>add</mat-icon>
+      New tag
+    </button>
+  </header>
+
+  @if (data.isLoading() || saving()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+  @if (data.error()) {
+    <p class="hint error">Could not load the tags.</p>
+  }
+
+  <ng-template #form>
+    @if (draft(); as d) {
+      <mat-card-content class="form">
+        <mat-chip-set class="preview" aria-label="Preview">
+          <mat-chip highlighted [style]="tagStyle(color())">{{
+            d.name.trim() || 'Tag preview'
+          }}</mat-chip>
+        </mat-chip-set>
+        <div class="fields">
+          <mat-form-field appearance="outline" class="name">
+            <mat-label>Name</mat-label>
+            <input
+              matInput
+              maxlength="40"
+              [value]="d.name"
+              (input)="setName($any($event.target).value)"
+              (keydown.enter)="save()"
+              (keydown.escape)="cancel()"
+            />
+          </mat-form-field>
+          <mat-form-field appearance="outline" class="description">
+            <mat-label>Description (optional)</mat-label>
+            <input
+              matInput
+              maxlength="100"
+              [value]="d.description"
+              (input)="setDescription($any($event.target).value)"
+              (keydown.enter)="save()"
+              (keydown.escape)="cancel()"
+            />
+          </mat-form-field>
+        </div>
+        <div class="colors">
+          <button
+            mat-icon-button
+            class="shuffle"
+            [style.background-color]="'#' + color()"
+            [style.--mat-icon-button-icon-color]="tagStyle(color())['--mat-chip-label-text-color']"
+            aria-label="Another colour"
+            (click)="shuffle()"
+          >
+            <mat-icon>autorenew</mat-icon>
+          </button>
+          <mat-form-field appearance="outline" class="hex">
+            <mat-label>Colour</mat-label>
+            <span matTextPrefix>#</span>
+            <input
+              matInput
+              maxlength="7"
+              [value]="colorText()"
+              (input)="colorText.set($any($event.target).value)"
+            />
+          </mat-form-field>
+          <div class="swatches" role="group" aria-label="Colours">
+            @for (c of palette; track c) {
+              <button
+                class="swatch"
+                [class.on]="c === color()"
+                [style.background-color]="'#' + c"
+                [attr.aria-label]="'#' + c"
+                (click)="pick(c)"
+              ></button>
+            }
+          </div>
+        </div>
+        <div class="actions">
+          <button mat-button (click)="cancel()">Cancel</button>
+          <button mat-flat-button [disabled]="!valid() || saving()" (click)="save()">
+            {{ d.id === null ? 'Create tag' : 'Save' }}
+          </button>
+        </div>
+      </mat-card-content>
+    }
+  </ng-template>
+
+  @if (draft()?.id === null) {
+    <mat-card appearance="outlined" class="tag new">
+      <ng-container *ngTemplateOutlet="form" />
+    </mat-card>
+  }
+
+  @if (!data.isLoading() && !items().length && !draft()) {
+    <p class="hint">No tags yet. Make one, then mark sessions with it from their menu.</p>
+  }
+
+  <div class="list">
+    @for (t of items(); track t.id) {
+      <mat-card appearance="outlined" class="tag">
+        @if (draft()?.id === t.id) {
+          <ng-container *ngTemplateOutlet="form" />
+        } @else if (confirmingId() === t.id) {
+          <mat-card-content class="confirm">
+            <span class="warn"
+              >Delete “{{ t.name }}”?
+              @if (t.sessions) {
+                It comes off {{ t.sessions }} {{ t.sessions === 1 ? 'session' : 'sessions' }}.
+              }
+            </span>
+            <button mat-button (click)="confirmingId.set(null)">Cancel</button>
+            <button mat-button class="danger" (click)="confirmDelete(t)">Delete</button>
+          </mat-card-content>
+        } @else {
+          <mat-card-content class="row">
+            <div class="about">
+              <mat-chip-set>
+                <mat-chip highlighted [style]="tagStyle(t.color)">{{ t.name }}</mat-chip>
+              </mat-chip-set>
+              @if (t.description) {
+                <span class="description">{{ t.description }}</span>
+              }
+              <span class="usage">{{ usage(t) }}</span>
+            </div>
+            <button mat-icon-button [attr.aria-label]="'Edit ' + t.name" (click)="startEdit(t)">
+              <mat-icon>edit</mat-icon>
+            </button>
+            <button
+              mat-icon-button
+              [attr.aria-label]="'Delete ' + t.name"
+              (click)="askDelete(t.id)"
+            >
+              <mat-icon>delete</mat-icon>
+            </button>
+          </mat-card-content>
+        }
+      </mat-card>
+    }
+  </div>
+</section>

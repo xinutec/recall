@@ -8,7 +8,7 @@
 use crate::tokens::Tokens;
 use crate::{
     audio, capture, conversations, devices, ingest, labels, labels_write, reads, reports,
-    retranscribe, sessions, sources, spa, sync, upload, webauth, work,
+    retranscribe, sessions, sources, spa, sync, tags, upload, webauth, work,
 };
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
@@ -92,8 +92,15 @@ fn meetings() -> Router<Arc<reads::State>> {
             "/api/sessions/{source}/rediarize",
             post(sessions::rediarize_route),
         )
-        .route("/api/sessions/{source}/tags", put(sessions::tags_route))
-        .route("/api/tags", get(sessions::tags_in_use_route))
+        .route("/api/sessions/{source}/tags", put(tags::session_route))
+        .route(
+            "/api/tags",
+            get(tags::catalog_route).post(tags::create_route),
+        )
+        .route(
+            "/api/tags/{id}",
+            patch(tags::update_route).delete(tags::delete_route),
+        )
         .route(
             "/api/sessions/{source}/language",
             post(sessions::language_route),

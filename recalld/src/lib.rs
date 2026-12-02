@@ -41,6 +41,7 @@ pub mod speech;
 pub mod sql;
 pub mod store;
 pub mod sync;
+pub mod tags;
 pub mod tokens;
 pub mod upload;
 pub mod verify;

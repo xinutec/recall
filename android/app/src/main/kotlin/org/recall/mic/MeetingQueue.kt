@@ -12,8 +12,8 @@ import java.time.format.DateTimeFormatter
 data class PendingRecording(
     val audio: File,
     val start: Instant,
-    /** Sent with it, for recall to tag the session ([Tags]). */
-    val tags: List<String> = emptyList(),
+    /** The ids of the tags sent with it, for recall to put on the session ([Tags]). */
+    val tags: List<Long> = emptyList(),
 )
 
 /**
@@ -37,7 +37,7 @@ data class OutboxState(
  * names the session after the same time, and it is renamed there. Beside it may be
  * `<name>.ogg.failure` ([FAILURE_SUFFIX]): why the last delivery failed, on disk because
  * [MeetingUpload] runs when the app is gone; and `<name>.ogg.tags` ([TAGS_SUFFIX]), one
- * tag per line, which moves with it.
+ * tag id per line, which moves with it.
  *
  * A recording's state is the directory it is in, since a rename cannot half-happen and
  * survives a reboot:
@@ -166,15 +166,16 @@ object MeetingQueue {
         recording.audio.delete()
     }
 
-    /** The tags [audio] is sent with. */
-    fun tags(audio: File): List<String> =
+    /** The ids of the tags [audio] is sent with. */
+    fun tags(audio: File): List<Long> =
         runCatching { tagsFile(audio).takeIf { it.isFile }?.readLines() }
             .getOrNull()
             .orEmpty()
-            .fold(emptyList(), Tags::add)
+            .mapNotNull { it.trim().toLongOrNull() }
+            .distinct()
 
     /** Replace [audio]'s tags; none removes the file. */
-    fun setTags(audio: File, tags: List<String>) {
+    fun setTags(audio: File, tags: List<Long>) {
         val file = tagsFile(audio)
         if (tags.isEmpty()) {
             file.delete()

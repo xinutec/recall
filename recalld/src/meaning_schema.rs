@@ -841,6 +841,36 @@ pub const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (source_id, tag)
     );
 "#,
+    // v67
+    r#"
+    -- A tag is made once, by its owner, with a colour and a description, and
+    -- sessions point at it, so renaming or recolouring it changes every
+    -- session at once. One name per owner whatever its case. Tags already on
+    -- sessions become their owners' tags, grey.
+    CREATE TABLE tags (
+        id          INTEGER PRIMARY KEY,
+        owner       TEXT,
+        name        TEXT NOT NULL,
+        color       TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT ''
+    );
+    CREATE UNIQUE INDEX tags_owner_name ON tags (ifnull(owner, ''), name COLLATE NOCASE);
+    INSERT OR IGNORE INTO tags (owner, name, color)
+        SELECT s.owner, t.tag, 'ededed'
+        FROM session_tags t JOIN sources s ON s.id = t.source_id;
+    CREATE TABLE session_tags_v67 (
+        source_id TEXT NOT NULL REFERENCES sources(id),
+        tag_id    INTEGER NOT NULL REFERENCES tags(id),
+        PRIMARY KEY (source_id, tag_id)
+    );
+    INSERT OR IGNORE INTO session_tags_v67 (source_id, tag_id)
+        SELECT t.source_id, g.id
+        FROM session_tags t
+        JOIN sources s ON s.id = t.source_id
+        JOIN tags g ON ifnull(g.owner, '') = ifnull(s.owner, '') AND g.name = t.tag COLLATE NOCASE;
+    DROP TABLE session_tags;
+    ALTER TABLE session_tags_v67 RENAME TO session_tags;
+"#,
 ];
 
 /// Bring `conn` up to the latest version, running only the steps it has not had.

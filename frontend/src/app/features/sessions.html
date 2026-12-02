@@ -34,7 +34,7 @@
     <p class="hint">No recorded sessions yet — upload a conversation to get started.</p>
   }
 
-  @if (allTags().length) {
+  @if (inUse().length) {
     <mat-chip-listbox
       class="filter"
       multiple
@@ -42,8 +42,8 @@
       [value]="picked()"
       (change)="selected.set($event.value)"
     >
-      @for (t of allTags(); track t) {
-        <mat-chip-option [value]="t">{{ t }}</mat-chip-option>
+      @for (t of inUse(); track t.id) {
+        <mat-chip-option [value]="t.id" [style]="tagStyle(t.color)">{{ t.name }}</mat-chip-option>
       }
     </mat-chip-listbox>
   }
@@ -69,41 +69,6 @@
             <button mat-button (click)="cancelEdit()">Cancel</button>
             <button mat-flat-button (click)="saveEdit(s.id)">Save</button>
           </mat-card-content>
-        } @else if (taggingId() === s.id) {
-          <mat-card-content class="editing tagging">
-            <mat-form-field appearance="outline" class="tags">
-              <mat-label>Tags</mat-label>
-              <mat-chip-grid #grid aria-label="Tags">
-                @for (t of draftTags(); track t) {
-                  <mat-chip-row (removed)="removeTag(t)">
-                    {{ t }}
-                    <button matChipRemove [attr.aria-label]="'Remove ' + t">
-                      <mat-icon>cancel</mat-icon>
-                    </button>
-                  </mat-chip-row>
-                }
-                <input
-                  placeholder="Add a tag"
-                  [value]="tagText()"
-                  (input)="tagText.set($any($event.target).value)"
-                  (keydown.escape)="cancelTagging()"
-                  [matChipInputFor]="grid"
-                  [matAutocomplete]="known"
-                  (matChipInputTokenEnd)="onTagInput($event)"
-                />
-              </mat-chip-grid>
-              <mat-autocomplete
-                #known="matAutocomplete"
-                (optionSelected)="addTag($event.option.value)"
-              >
-                @for (t of suggestions(); track t) {
-                  <mat-option [value]="t">{{ t }}</mat-option>
-                }
-              </mat-autocomplete>
-            </mat-form-field>
-            <button mat-button (click)="cancelTagging()">Cancel</button>
-            <button mat-flat-button (click)="saveTags(s.id)">Save</button>
-          </mat-card-content>
         } @else if (confirmingId() === s.id) {
           <mat-card-content class="confirm">
             <span class="warn">Delete “{{ s.title }}” and its transcript?</span>
@@ -124,8 +89,8 @@
                 @for (who of s.speakers; track who) {
                   <mat-chip class="who">{{ who }}</mat-chip>
                 }
-                @for (t of s.tags; track t) {
-                  <mat-chip><mat-icon matChipAvatar>sell</mat-icon>{{ t }}</mat-chip>
+                @for (t of s.tags; track t.id) {
+                  <mat-chip highlighted [style]="tagStyle(t.color)">{{ t.name }}</mat-chip>
                 }
               </div>
             </button>
@@ -137,7 +102,7 @@
                 <mat-icon>edit</mat-icon>
                 <span>Rename</span>
               </button>
-              <button mat-menu-item (click)="startTagging(s)">
+              <button mat-menu-item [matMenuTriggerFor]="tagMenu">
                 <mat-icon>sell</mat-icon>
                 <span>Tags</span>
               </button>
@@ -153,6 +118,28 @@
                 <mat-icon>delete</mat-icon>
                 <span>Delete</span>
               </button>
+            </mat-menu>
+            <mat-menu #tagMenu="matMenu">
+              @for (t of tags(); track t.id) {
+                <!-- Stays open, so several can be picked in one go. -->
+                <button
+                  mat-menu-item
+                  role="menuitemcheckbox"
+                  [attr.aria-checked]="hasTag(s, t)"
+                  (click)="$event.stopPropagation(); toggleTag(s, t)"
+                >
+                  <mat-icon>{{ hasTag(s, t) ? 'check' : '' }}</mat-icon>
+                  <span class="dot" [style.background-color]="'#' + t.color"></span>
+                  <span>{{ t.name }}</span>
+                </button>
+              } @empty {
+                <p class="menu-hint">No tags yet.</p>
+              }
+              <mat-divider />
+              <a mat-menu-item routerLink="/tags">
+                <mat-icon>edit</mat-icon>
+                <span>Edit tags…</span>
+              </a>
             </mat-menu>
             <mat-menu #lang="matMenu">
               @for (l of languages; track l.code) {

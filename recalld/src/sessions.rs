@@ -52,13 +52,7 @@ crate::statements! {
     /// names); what they did to its clips goes with them.
     DROP_SESSION_EDITS: Meaning = "DELETE FROM edits WHERE source_id = ?1";
     DROP_SESSION_LINES: Meaning = "DELETE FROM rendered_lines WHERE source_id = ?1";
-    TAGS_OF: Meaning =
-        "SELECT tag FROM session_tags WHERE source_id = ?1 ORDER BY tag COLLATE NOCASE";
     DROP_TAGS: Meaning = "DELETE FROM session_tags WHERE source_id = ?1";
-    ADD_TAG: Meaning = "INSERT INTO session_tags (source_id, tag) VALUES (?1, ?2)";
-    KEEP_TAG: Meaning = "INSERT OR IGNORE INTO session_tags (source_id, tag) VALUES (?1, ?2)";
-    TAGS_IN_USE: Meaning =
-        "SELECT MIN(tag) FROM session_tags GROUP BY tag COLLATE NOCASE ORDER BY 1 COLLATE NOCASE";
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq, ts_rs::TS)]
@@ -73,8 +67,8 @@ pub struct SessionOut {
     pub speakers: Vec<String>,
     /// The language every transcription of it uses; `None`: the model guesses.
     pub language: Option<String>,
-    /// What its owner marked it with, in alphabetical order.
-    pub tags: Vec<String>,
+    /// What its owner marked it with, by name.
+    pub tags: Vec<crate::tags::SessionTag>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq, ts_rs::TS)]
@@ -111,7 +105,7 @@ pub fn sessions(conn: &Connection) -> rusqlite::Result<SessionsOut> {
         session.language = crate::labels_write::language_of(conn, &session.id)
             .map_err(|err| rusqlite::Error::ToSqlConversionFailure(err.into()))?
             .map(|l| l.code().to_owned());
-        session.tags = tags_of(conn, &session.id)?;
+        session.tags = crate::tags::of_session(conn, &session.id)?;
     }
     Ok(SessionsOut { items })
 }
@@ -152,7 +146,7 @@ impl SessionError {
     }
 }
 
-fn require_upload(conn: &Connection, source: &str) -> Result<(), SessionError> {
+pub(crate) fn require_upload(conn: &Connection, source: &str) -> Result<(), SessionError> {
     let kind: Option<SourceKind> = SOURCE_KIND
         .query_row(conn, [source], |r| r.get(0))
         .optional()?;
@@ -167,91 +161,6 @@ pub fn rename(conn: &Connection, source: &str, title: &str) -> Result<(), Sessio
     require_upload(conn, source)?;
     RENAME.execute(conn, (title, source))?;
     Ok(())
-}
-
-/// A word or short phrase a session is marked with, to find it again.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Tag(String);
-
-impl Tag {
-    pub const MAX_CHARS: usize = 40;
-
-    /// Trimmed, its inner spaces one each; empty or over [`Self::MAX_CHARS`]
-    /// is refused.
-    pub fn parse(raw: &str) -> Result<Self, String> {
-        let tag = raw.split_whitespace().collect::<Vec<_>>().join(" ");
-        if tag.is_empty() {
-            return Err("a tag cannot be empty".to_owned());
-        }
-        if tag.chars().count() > Self::MAX_CHARS {
-            return Err(format!("a tag is at most {} characters", Self::MAX_CHARS));
-        }
-        Ok(Self(tag))
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-/// Each tag parsed, and one per spelling whatever its case, the first kept:
-/// the table holds them so.
-pub fn parse_tags(raw: &[String]) -> Result<Vec<Tag>, String> {
-    let mut tags: Vec<Tag> = Vec::new();
-    for tag in raw.iter().map(|t| Tag::parse(t)) {
-        let tag = tag?;
-        if !tags
-            .iter()
-            .any(|t| t.0.to_lowercase() == tag.0.to_lowercase())
-        {
-            tags.push(tag);
-        }
-    }
-    Ok(tags)
-}
-
-/// Replace `source`'s tags with `tags`; none clears them.
-pub fn set_tags(conn: &Connection, source: &str, tags: &[Tag]) -> Result<(), SessionError> {
-    require_upload(conn, source)?;
-    let tx = crate::sql::write_shared(conn)?;
-    DROP_TAGS.execute(&tx, [source])?;
-    for tag in tags {
-        ADD_TAG.execute(&tx, (source, tag.as_str()))?;
-    }
-    tx.commit()?;
-    Ok(())
-}
-
-/// `source`'s tags, alphabetical.
-pub fn tags_of(conn: &Connection, source: &str) -> rusqlite::Result<Vec<String>> {
-    TAGS_OF
-        .prepare(conn)?
-        .query_map([source], |r| r.get(0))?
-        .collect()
-}
-
-/// Give `source` each of `tags` it lacks, keeping those it has: an upload sent
-/// again must not undo a tag set since.
-pub fn add_tags(conn: &Connection, source: &str, tags: &[Tag]) -> rusqlite::Result<()> {
-    for tag in tags {
-        KEEP_TAG.execute(conn, (source, tag.as_str()))?;
-    }
-    Ok(())
-}
-
-#[derive(Debug, Serialize, PartialEq, Eq, ts_rs::TS)]
-#[ts(export, rename = "TagList")]
-pub struct TagsOut {
-    /// Every tag on the asker's sessions, once whatever its case, in order.
-    pub items: Vec<String>,
-}
-
-pub fn tags_in_use(conn: &Connection) -> rusqlite::Result<TagsOut> {
-    let items = TAGS_IN_USE
-        .prepare(conn)?
-        .query_map([], |r| r.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    Ok(TagsOut { items })
 }
 
 /// Diarize a whole session again: its finished diarize jobs are re-queued, and
@@ -441,19 +350,6 @@ pub async fn sessions_route(
     .await
 }
 
-/// `GET /api/tags`: the names a phone's picker offers.
-pub async fn tags_in_use_route(
-    State(st): State<Arc<reads::State>>,
-    asked: crate::webauth::Asked,
-) -> Response {
-    let viewer = crate::webauth::viewer(asked);
-    let root = st.root.clone();
-    route::json("tags", move || {
-        tags_in_use(&reads::open_as(&root, viewer.as_ref())?)
-    })
-    .await
-}
-
 pub async fn rename_route(
     State(st): State<Arc<reads::State>>,
     asked: crate::webauth::Asked,
@@ -510,44 +406,6 @@ pub async fn rediarize_route(
         Ok(Ok(_)) => route::ack(),
         Ok(Err(err)) => err.into_response("session rediarize"),
         Err(err) => route::faulted("session rediarize task", &err),
-    }
-}
-
-#[derive(Deserialize, ts_rs::TS)]
-#[ts(export, rename = "SessionTagsRequest")]
-pub struct TagsIn {
-    /// Every tag the session should have; empty clears them.
-    tags: Vec<String>,
-}
-
-/// `PUT /api/sessions/{source}/tags`: replace the session's tags.
-pub async fn tags_route(
-    State(st): State<Arc<reads::State>>,
-    asked: crate::webauth::Asked,
-    Path(source): Path<String>,
-    axum::Json(body): axum::Json<TagsIn>,
-) -> Response {
-    let viewer = crate::webauth::viewer(asked);
-    if let Err(refused) = crate::reads::check(
-        &st.root,
-        viewer.as_ref(),
-        vec![crate::reads::Target::Source(source.clone())],
-    )
-    .await
-    {
-        return refused;
-    }
-    let tags = match parse_tags(&body.tags) {
-        Ok(tags) => tags,
-        Err(why) => return (StatusCode::BAD_REQUEST, why).into_response(),
-    };
-    let root = st.root.clone();
-    match tokio::task::spawn_blocking(move || set_tags(&work::open_write(&root)?, &source, &tags))
-        .await
-    {
-        Ok(Ok(())) => route::ack(),
-        Ok(Err(err)) => err.into_response("session tags"),
-        Err(err) => route::faulted("session tags task", &err),
     }
 }
 

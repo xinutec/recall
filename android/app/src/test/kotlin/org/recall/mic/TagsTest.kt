@@ -1,39 +1,41 @@
 package org.recall.mic
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class TagsTest {
-    @Test
-    fun aTagIsCleanedAsTheServerKeepsIt() {
-        assertEquals("budget review", Tags.clean("  budget   review "))
-        assertNull(Tags.clean("   "))
-        assertNull(Tags.clean("x".repeat(Tags.MAX_CHARS + 1)))
-        assertEquals("x".repeat(Tags.MAX_CHARS), Tags.clean("x".repeat(Tags.MAX_CHARS)))
-    }
+    private val body =
+        """{"items":[
+            {"id":3,"name":"1:1","color":"5319e7","description":"","sessions":1},
+            {"id":1,"name":"work","color":"fef2c0","description":"day job","sessions":4}
+        ]}"""
 
     @Test
-    fun addingKeepsOneSpellingWhateverItsCase() {
-        val tags = Tags.add(Tags.add(listOf("Work"), "work"), " planning ")
-        assertEquals(listOf("Work", "planning"), tags)
-        assertEquals(tags, Tags.add(tags, "  "))
-    }
-
-    @Test
-    fun knownTagsMergeOnceInAlphabeticalOrder() {
+    fun readsTheOwnersTagsWithTheirColours() {
         assertEquals(
-            listOf("1:1", "Budget", "work"),
-            Tags.merge(listOf("work", "Budget"), listOf("WORK", "1:1")),
+            listOf(Tag(3, "1:1", "5319e7"), Tag(1, "work", "fef2c0")),
+            Tags.parseList(body),
         )
     }
 
     @Test
-    fun readsTheServersListAndNothingFromAnythingElse() {
+    fun readsNothingFromAnythingElse() {
+        assertEquals(emptyList<Tag>(), Tags.parseList("not json"))
+        assertEquals(emptyList<Tag>(), Tags.parseList("""{"items":[{"name":"no id"}]}"""))
+    }
+
+    @Test
+    fun writesDarkOnALightTagAndWhiteOnADarkOne() {
+        assertEquals(Tags.DARK_TEXT, Tags.textOn("fef2c0"))
+        assertEquals(Tags.LIGHT_TEXT, Tags.textOn("b60205"))
+    }
+
+    @Test
+    fun aRecordingShowsItsTagsInTheOwnersOrderAndPassesOverDeletedOnes() {
+        val known = Tags.parseList(body)
         assertEquals(
-            listOf("planning", "work"),
-            Tags.parseList("""{"items":["planning","work"]}"""),
+            listOf(Tag(3, "1:1", "5319e7"), Tag(1, "work", "fef2c0")),
+            Tags.of(listOf(1, 99, 3), known),
         )
-        assertEquals(emptyList<String>(), Tags.parseList("not json"))
     }
 }

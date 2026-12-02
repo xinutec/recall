@@ -34,11 +34,11 @@ object MeetingState {
     private val _pending = MutableStateFlow(0)
     val pending: StateFlow<Int> = _pending.asStateFlow()
 
-    /** The tags the picker offers: the owner's from recall, and any on the phone. */
-    private val _knownTags = MutableStateFlow<List<String>>(emptyList())
-    val knownTags: StateFlow<List<String>> = _knownTags.asStateFlow()
+    /** The owner's tags, which the picker offers. */
+    private val _knownTags = MutableStateFlow<List<Tag>>(emptyList())
+    val knownTags: StateFlow<List<Tag>> = _knownTags.asStateFlow()
 
-    fun setKnownTags(value: List<String>) {
+    fun setKnownTags(value: List<Tag>) {
         _knownTags.value = value
     }
 

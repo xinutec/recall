@@ -429,7 +429,8 @@ fn deleting_a_meeting_removes_every_derived_row_and_returns_its_files() {
          INSERT INTO rendered_lines (source_id, start_utc, end_utc, text, tier)
          VALUES ('meeting-1', 'x', 'x', 'words', 'transcribed');
          INSERT INTO rendered_clips (clip_id, inputs) VALUES (7, '-');
-         INSERT INTO session_tags (source_id, tag) VALUES ('meeting-1', 'work');",
+         INSERT INTO tags (id, owner, name, color) VALUES (1, NULL, 'work', 'ededed');
+         INSERT INTO session_tags (source_id, tag_id) VALUES ('meeting-1', 1);",
     )
     .expect("what people did, what it shows and how it is marked");
 
@@ -792,107 +793,4 @@ fn deleting_a_session_forgets_its_words_in_the_ingest_plane_too() {
         1
     );
     assert_eq!(left("SELECT count(*) FROM clips WHERE source = 'usb'"), 1);
-}
-
-// --- tags --------------------------------------------------------------------
-
-use recalld::sessions::{Tag, parse_tags, set_tags};
-
-fn tags(raw: &[&str]) -> Vec<Tag> {
-    parse_tags(&raw.iter().map(|&t| t.to_owned()).collect::<Vec<_>>()).expect("tags")
-}
-
-fn listed_tags(conn: &Connection, id: &str) -> Vec<String> {
-    let out = sessions::sessions(conn).expect("list");
-    out.items
-        .into_iter()
-        .find(|s| s.id == id)
-        .expect("listed")
-        .tags
-}
-
-#[test]
-fn a_sessions_tags_are_listed_with_it_in_order() {
-    let conn = db();
-    source(&conn, "meeting-1", "upload");
-    segment(
-        &conn,
-        "meeting-1",
-        "2026-07-03T09:50:00+00:00",
-        "2026-07-03T10:20:00+00:00",
-    );
-
-    set_tags(&conn, "meeting-1", &tags(&["work", "Budget review", "1:1"])).expect("tagged");
-
-    assert_eq!(
-        listed_tags(&conn, "meeting-1"),
-        ["1:1", "Budget review", "work"]
-    );
-}
-
-#[test]
-fn tagging_again_replaces_the_tags_and_none_clears_them() {
-    let conn = db();
-    source(&conn, "meeting-1", "upload");
-    segment(
-        &conn,
-        "meeting-1",
-        "2026-07-03T09:50:00+00:00",
-        "2026-07-03T10:20:00+00:00",
-    );
-    set_tags(&conn, "meeting-1", &tags(&["work", "planning"])).expect("tagged");
-
-    set_tags(&conn, "meeting-1", &tags(&["work"])).expect("retagged");
-    assert_eq!(listed_tags(&conn, "meeting-1"), ["work"]);
-
-    set_tags(&conn, "meeting-1", &[]).expect("cleared");
-    assert!(listed_tags(&conn, "meeting-1").is_empty());
-}
-
-#[test]
-fn one_sessions_tags_are_not_another_sessions() {
-    let conn = db();
-    for id in ["meeting-1", "meeting-2"] {
-        source(&conn, id, "upload");
-        segment(
-            &conn,
-            id,
-            "2026-07-03T09:50:00+00:00",
-            "2026-07-03T10:20:00+00:00",
-        );
-    }
-
-    set_tags(&conn, "meeting-1", &tags(&["work"])).expect("tagged");
-
-    assert!(listed_tags(&conn, "meeting-2").is_empty());
-}
-
-#[test]
-fn tagging_the_household_archive_is_refused() {
-    let conn = db();
-    source(&conn, "usb", "coreaudio");
-
-    let err = set_tags(&conn, "usb", &tags(&["work"])).expect_err("must refuse");
-
-    assert!(matches!(err, SessionError::NotAnUpload), "got {err:?}");
-    assert_eq!(count(&conn, "session_tags"), 0);
-}
-
-#[test]
-fn a_tag_is_trimmed_and_spelled_once_whatever_its_case() {
-    let parsed = tags(&["  Work ", "work", "budget   review", "WORK"]);
-
-    let spelled: Vec<&str> = parsed.iter().map(Tag::as_str).collect();
-    assert_eq!(
-        spelled,
-        ["Work", "budget review"],
-        "the first spelling stays"
-    );
-}
-
-#[test]
-fn an_empty_or_overlong_tag_is_refused_not_dropped() {
-    assert!(parse_tags(&["   ".to_owned()]).is_err());
-    assert!(parse_tags(&["x".repeat(Tag::MAX_CHARS + 1)]).is_err());
-    assert!(parse_tags(&["x".repeat(Tag::MAX_CHARS)]).is_ok());
 }

@@ -16,6 +16,8 @@ import {
   SessionLanguageRequest,
   SessionRenameRequest,
   SessionTagsRequest,
+  Tag,
+  TagRequest,
   SpeakerNames,
   VoiceNameRequest,
   VocabularyRequest,
@@ -163,8 +165,23 @@ export class RecallApi {
     return this.http.post<Ok>(`/api/sessions/${encodeURIComponent(source)}/language`, body);
   }
 
-  /** Replace a session's tags; an empty list clears them. */
-  setSessionTags(source: string, tags: string[]): Observable<Ok> {
+  /** Make a tag; a name already used is a 409. */
+  createTag(tag: TagRequest): Observable<Tag> {
+    return this.http.post<Tag>('/api/tags', tag);
+  }
+
+  /** Rename, recolour or redescribe a tag, on every session that has it. */
+  updateTag(id: number, tag: TagRequest): Observable<Tag> {
+    return this.http.patch<Tag>(`/api/tags/${id}`, tag);
+  }
+
+  /** Remove a tag, and it from every session. */
+  deleteTag(id: number): Observable<Ok> {
+    return this.http.delete<Ok>(`/api/tags/${id}`);
+  }
+
+  /** Replace a session's tags, by id; an empty list clears them. */
+  setSessionTags(source: string, tags: number[]): Observable<Ok> {
     const body: SessionTagsRequest = { tags };
     return this.http.put<Ok>(`/api/sessions/${encodeURIComponent(source)}/tags`, body);
   }

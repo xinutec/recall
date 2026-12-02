@@ -880,8 +880,8 @@ async fn a_recorders_upload_is_its_owners() {
     assert_eq!(owner.as_deref(), Some("a"));
 }
 
-/// A phone's meeting can carry tags: each is added to the session, and an
-/// upload again adds, never takes one away that was set since.
+/// A phone's meeting can carry its owner's tags, by id: each is added to the
+/// session, and an upload again adds, never takes one away that was set since.
 #[tokio::test]
 async fn an_uploads_tags_are_added_to_its_session() {
     let dir = scratch();
@@ -892,11 +892,20 @@ async fn an_uploads_tags_are_added_to_its_session() {
     }
     let bytes = std::fs::read(&clip).expect("read");
     let start = "2026-07-03T09:50:00+01:00";
+    let app = gated(dir.path());
+    Connection::open(dir.path().join("recall.sqlite"))
+        .expect("db")
+        .execute_batch(
+            "INSERT INTO tags (id, owner, name, color) VALUES
+                 (1, 'user', 'work', '1f883d'), (2, 'user', 'planning', 'd73a4a'),
+                 (3, 'user', 'budget', '0969da');",
+        )
+        .expect("the uploader's tags");
     let send = |tags: &'static [&'static str]| {
         let mut fields = vec![("start", start)];
         fields.extend(tags.iter().map(|t| ("tag", *t)));
         let (ctype, body) = multipart_fields("phone.flac", &bytes, &fields);
-        let app = gated(dir.path());
+        let app = app.clone();
         async move {
             let response = app
                 .oneshot(
@@ -918,7 +927,9 @@ async fn an_uploads_tags_are_added_to_its_session() {
     let tags = || -> Vec<String> {
         let conn = Connection::open(dir.path().join("recall.sqlite")).expect("db");
         let mut stmt = conn
-            .prepare("SELECT tag FROM session_tags ORDER BY tag")
+            .prepare(
+                "SELECT t.name FROM session_tags s JOIN tags t ON t.id = s.tag_id ORDER BY t.name",
+            )
             .expect("prepare");
         stmt.query_map([], |r| r.get(0))
             .expect("rows")
@@ -926,7 +937,7 @@ async fn an_uploads_tags_are_added_to_its_session() {
             .collect()
     };
 
-    let (status, text) = send(&["work", " planning "]).await;
+    let (status, text) = send(&["1", " 2 "]).await;
     assert_eq!(status, 200, "{text}");
     assert!(
         text.contains("\"planning\""),
@@ -937,16 +948,16 @@ async fn an_uploads_tags_are_added_to_its_session() {
     Connection::open(dir.path().join("recall.sqlite"))
         .expect("db")
         .execute(
-            "INSERT INTO session_tags SELECT source_id, 'budget' FROM session_tags LIMIT 1",
+            "INSERT INTO session_tags SELECT source_id, 3 FROM session_tags LIMIT 1",
             [],
         )
         .expect("tagged on the web since");
-    let (status, _) = send(&["Work"]).await;
+    let (status, _) = send(&["1"]).await;
     assert_eq!(status, 200);
     assert_eq!(tags(), ["budget", "planning", "work"]);
 
-    let (status, _) = send(&["   "]).await;
-    assert_eq!(status, 400, "an empty tag is refused, not dropped");
+    let (status, _) = send(&["work"]).await;
+    assert_eq!(status, 400, "a tag is sent by its id");
 }
 
 /// The shared device token uploads and nothing more: it reads no tags.

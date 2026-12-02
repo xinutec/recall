@@ -471,3 +471,45 @@ fn every_capture_intent_starts_off() {
         ]
     );
 }
+
+/// Tags kept as words on sessions become their owners' tags, one per spelling
+/// whatever its case, and every session keeps the ones it had.
+#[test]
+fn tags_kept_as_words_become_each_owners_tags() {
+    let conn = built_to(66);
+    conn.execute_batch(
+        "INSERT INTO sources (id, name, kind, owner) VALUES
+             ('meeting-a1', 'm', 'upload', 'a'), ('meeting-a2', 'm', 'upload', 'a'),
+             ('meeting-b1', 'm', 'upload', 'b');
+         INSERT INTO session_tags (source_id, tag) VALUES
+             ('meeting-a1', 'Work'), ('meeting-a2', 'work'), ('meeting-a2', 'planning'),
+             ('meeting-b1', 'work');",
+    )
+    .expect("v66 tags");
+
+    ensure_to(&conn, 67).expect("climb");
+
+    let rows = |sql: &str| -> Vec<String> {
+        let mut stmt = conn.prepare(sql).expect("prepare");
+        stmt.query_map([], |r| r.get(0))
+            .expect("rows")
+            .collect::<Result<_, _>>()
+            .expect("collect")
+    };
+    assert_eq!(
+        rows("SELECT owner || ':' || name || ':' || color FROM tags ORDER BY owner, name"),
+        ["a:Work:ededed", "a:planning:ededed", "b:work:ededed"],
+    );
+    assert_eq!(
+        rows(
+            "SELECT s.source_id || ':' || t.name FROM session_tags s JOIN tags t ON t.id = s.tag_id
+             ORDER BY 1"
+        ),
+        [
+            "meeting-a1:Work",
+            "meeting-a2:Work",
+            "meeting-a2:planning",
+            "meeting-b1:work"
+        ],
+    );
+}

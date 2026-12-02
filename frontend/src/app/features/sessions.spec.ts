@@ -7,8 +7,8 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
-import { Sessions, cleanTag, tagsIn, withTags } from './sessions';
-import { Session } from '../models';
+import { Sessions, withTags } from './sessions';
+import { Session, SessionTag, Tag } from '../models';
 import { RecallApi } from '../recall-api';
 
 function setup(createOk = true, failure: Error = new Error('network')) {
@@ -24,7 +24,7 @@ function setup(createOk = true, failure: Error = new Error('network')) {
   const deleteSession = vi.fn(() => of({ ok: true }));
   const rediarizeSession = vi.fn(() => of({ ok: true }));
   const setSessionLanguage = vi.fn(() => of({ ok: true }));
-  const setSessionTags = vi.fn((...args: [string, string[]]) => {
+  const setSessionTags = vi.fn((...args: [string, number[]]) => {
     void args;
     return of({ ok: true });
   });
@@ -65,8 +65,22 @@ function setup(createOk = true, failure: Error = new Error('network')) {
   };
 }
 
-function session(id: string, tags: string[]): Session {
-  return { id, title: id, start: '', end: '', turnCount: 0, speakers: [], language: null, tags };
+function tag(id: number, name: string): Tag {
+  return { id, name, color: '0e8a16', description: '', sessions: 1 };
+}
+
+function session(id: string, tags: Tag[]): Session {
+  const on: SessionTag[] = tags.map(({ id, name, color }) => ({ id, name, color }));
+  return {
+    id,
+    title: id,
+    start: '',
+    end: '',
+    turnCount: 0,
+    speakers: [],
+    language: null,
+    tags: on,
+  };
 }
 
 function fileInput(file: File | null): HTMLInputElement {
@@ -170,47 +184,27 @@ describe('Sessions', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it('lists every tag in use once, whatever its case, alphabetically', () => {
-    const items = [session('a', ['work', 'Budget']), session('b', ['Work', 'planning'])];
-    expect(tagsIn(items)).toEqual(['Budget', 'planning', 'work']);
-  });
+  const work = tag(1, 'work');
+  const budget = tag(2, 'budget');
 
   it('narrows to sessions carrying every picked tag, and shows all with none picked', () => {
-    const items = [session('a', ['work', 'budget']), session('b', ['work']), session('c', [])];
+    const items = [session('a', [work, budget]), session('b', [work]), session('c', [])];
     expect(withTags(items, []).map((s) => s.id)).toEqual(['a', 'b', 'c']);
-    expect(withTags(items, ['Work']).map((s) => s.id)).toEqual(['a', 'b']);
-    expect(withTags(items, ['work', 'budget']).map((s) => s.id)).toEqual(['a']);
+    expect(withTags(items, [1]).map((s) => s.id)).toEqual(['a', 'b']);
+    expect(withTags(items, [1, 2]).map((s) => s.id)).toEqual(['a']);
   });
 
   it('a picked tag no session carries any more stops filtering', () => {
     const { c } = setup();
-    c.selected.set(['work']);
-    expect(c.picked()).toEqual([]); // no session is loaded, so no tag is in use
+    c.selected.set([1]);
+    expect(c.picked()).toEqual([]); // no tag is loaded, so none is in use
   });
 
-  it('a tag is cleaned as the server keeps it', () => {
-    expect(cleanTag('  budget   review ')).toBe('budget review');
-  });
-
-  it('tagging adds each tag once, and saves the draft with words still typed', () => {
+  it('ticking a tag puts it on, and ticking it again takes it off', () => {
     const { c, setSessionTags } = setup();
-    c.startTagging(session('meeting-1', ['work']));
-    c.addTag(' Work ');
-    c.addTag('');
-    expect(c.draftTags()).toEqual(['work']);
-
-    c.tagText.set('planning');
-    c.saveTags('meeting-1');
-
-    expect(setSessionTags).toHaveBeenCalledWith('meeting-1', ['work', 'planning']);
-    expect(c.taggingId()).toBeNull();
-  });
-
-  it('removing every tag saves an empty list, which clears them', () => {
-    const { c, setSessionTags } = setup();
-    c.startTagging(session('meeting-1', ['work']));
-    c.removeTag('work');
-    c.saveTags('meeting-1');
-    expect(setSessionTags).toHaveBeenCalledWith('meeting-1', []);
+    c.toggleTag(session('meeting-1', [work]), budget);
+    expect(setSessionTags).toHaveBeenLastCalledWith('meeting-1', [1, 2]);
+    c.toggleTag(session('meeting-1', [work, budget]), work);
+    expect(setSessionTags).toHaveBeenLastCalledWith('meeting-1', [2]);
   });
 });

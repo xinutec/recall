@@ -137,6 +137,7 @@ pub const ALL: &[(&str, &[Sql])] = &[
     ("sources", crate::sources::STATEMENTS),
     ("speech", crate::speech::STATEMENTS),
     ("store", crate::store::STATEMENTS),
+    ("tags", crate::tags::STATEMENTS),
     ("view", crate::view::STATEMENTS),
     ("upload", crate::upload::STATEMENTS),
     ("verify", crate::verify::STATEMENTS),

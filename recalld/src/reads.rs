@@ -333,6 +333,8 @@ const VIEWER_SCHEMA: &str = "
            OR clip_id IN (SELECT clip_id FROM temp.rendered_lines);
     CREATE TEMP VIEW rendered_clips AS
         SELECT * FROM main.rendered_clips WHERE clip_id IN (SELECT clip_id FROM temp.rendered_lines);
+    CREATE TEMP VIEW tags AS
+        SELECT * FROM main.tags WHERE owner = (SELECT owner FROM temp.viewer);
     CREATE TEMP VIEW session_tags AS
         SELECT * FROM main.session_tags WHERE source_id IN (SELECT id FROM temp.sources);
     CREATE TEMP VIEW speakers AS

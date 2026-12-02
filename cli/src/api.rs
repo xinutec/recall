@@ -89,7 +89,30 @@ pub struct Session {
     /// Confirmed names only: on unfamiliar audio a stranger can score 0.95
     /// against an enrolled voice.
     pub speakers: Vec<String>,
-    pub tags: Vec<String>,
+    pub tags: Vec<SessionTag>,
+}
+
+/// A tag as a session carries it.
+#[derive(Debug, Deserialize, PartialEq, Eq)]
+pub struct SessionTag {
+    pub id: i64,
+    pub name: String,
+    pub color: String,
+}
+
+/// One of the asker's tags.
+#[derive(Debug, Deserialize)]
+pub struct Tag {
+    pub id: i64,
+    pub name: String,
+    pub color: String,
+    pub description: String,
+    pub sessions: i64,
+}
+
+#[derive(Debug, Deserialize)]
+struct Tags {
+    items: Vec<Tag>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -448,11 +471,34 @@ impl Api {
         serde_json::from_reader(response.into_reader()).map_err(|e| Error::Body(e.to_string()))
     }
 
-    /// Replace a session's tags; none clears them.
+    /// The asker's tags, by name.
+    ///
+    /// # Errors
+    /// As [`Api::search`].
+    pub fn tags(&self) -> Result<Vec<Tag>, Error> {
+        let tags: Tags = self.get("/api/tags")?;
+        Ok(tags.items)
+    }
+
+    /// Make a tag; `color` is six hex digits.
+    ///
+    /// # Errors
+    /// As [`Api::correct`]; a name already used is a 409.
+    pub fn create_tag(&self, name: &str, color: &str, description: &str) -> Result<Tag, Error> {
+        let response = self
+            .signed(self.agent.post(&format!("{}/api/tags", self.base)))
+            .send_json(
+                serde_json::json!({ "name": name, "color": color, "description": description }),
+            )
+            .map_err(|e| self.refused(&e))?;
+        serde_json::from_reader(response.into_reader()).map_err(|e| Error::Body(e.to_string()))
+    }
+
+    /// Replace a session's tags, by id; none clears them.
     ///
     /// # Errors
     /// As [`Api::correct`].
-    pub fn set_tags(&self, source: &str, tags: &[String]) -> Result<(), Error> {
+    pub fn set_tags(&self, source: &str, tags: &[i64]) -> Result<(), Error> {
         self.signed(self.agent.put(&format!(
             "{}/api/sessions/{}/tags",
             self.base,

@@ -1,4 +1,4 @@
-import { test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 // Checks that only a painted layout shows: overlapping text, horizontal
 // overflow, controls behind the bottom nav, clipped icons.
 import {
@@ -15,6 +15,7 @@ import type {
   ConversationPage,
   LabelList,
   SessionList,
+  TagList,
   SpeakerNames,
   Tier,
   Transcript,
@@ -205,7 +206,11 @@ const sessionsList = {
       turnCount: 42,
       speakers: ['Oskar', 'Alex'],
       language: 'nl',
-      tags: ['work', 'quarterly planning review', '1:1'],
+      tags: [
+        { id: 1, name: 'work', color: '0e8a16' },
+        { id: 2, name: 'quarterly planning review', color: 'fef2c0' },
+        { id: 3, name: '1:1', color: '5319e7' },
+      ],
     },
     {
       id: 'meeting-20260114-1400',
@@ -215,19 +220,35 @@ const sessionsList = {
       turnCount: 12,
       speakers: [],
       language: null,
-      tags: ['appointments'],
+      tags: [{ id: 4, name: 'appointments', color: '1d76db' }],
     },
   ],
 } satisfies SessionList;
 
+const tagList = {
+  items: [
+    { id: 3, name: '1:1', color: '5319e7', description: '', sessions: 1 },
+    { id: 4, name: 'appointments', color: '1d76db', description: 'Hospital and GP', sessions: 1 },
+    {
+      id: 2,
+      name: 'quarterly planning review',
+      color: 'fef2c0',
+      description: 'The long one every three months, with the whole team in the room',
+      sessions: 1,
+    },
+    { id: 1, name: 'work', color: '0e8a16', description: '', sessions: 1 },
+  ],
+} satisfies TagList;
+
 const screenMocks: Record<
   string,
-  TranscriptList | LabelList | SessionList | VocabularyList | CaptureState
+  TranscriptList | LabelList | SessionList | TagList | VocabularyList | CaptureState
 > = {
   '/api/transcripts': reviewItems,
   '/api/search': searchItems,
   '/api/corrections': correctionsList,
   '/api/sessions': sessionsList,
+  '/api/tags': tagList,
   '/api/vocabulary': { items: [{ id: 1, term: 'vorasidenib' }] } satisfies VocabularyList,
   '/api/capture': {
     running: false,
@@ -254,6 +275,7 @@ const LOADED: Record<string, { query?: string; anchor: string }> = {
   '/labels': { anchor: '.vocab' },
   '/sessions': { anchor: '.page' },
   '/sessions/:id': { anchor: '.run .play' },
+  '/tags': { anchor: '.tag' },
 };
 
 async function mockScreens(page: Page): Promise<void> {
@@ -295,16 +317,38 @@ for (const { route, url } of screens(routesFrom('e2e/routes.json'), { id: 'test'
   });
 }
 
-// The tag editor replaces the row in place: chips, input and buttons on a phone.
-test('/sessions tag editor holds phone geometry', async ({ page }, testInfo) => {
+// The tag form opens in place of a row: preview, fields, swatches and buttons on a phone.
+test('/tags form holds phone geometry', async ({ page }, testInfo) => {
+  await mockScreens(page);
+  await page.goto('/tags');
+  await page.getByRole('button', { name: 'Edit quarterly planning review' }).click();
+  await page.locator('.swatches').waitFor();
+
+  await expectCleanLayout(page, testInfo);
+  // Below the fold on a phone: reachable by scrolling, clear of the bottom bar.
+  await page.getByRole('button', { name: 'Save' }).click({ trial: true });
+  await page.getByRole('button', { name: 'Cancel' }).click({ trial: true });
+});
+
+// A session's tags are picked from a menu that stays open between picks.
+test('/sessions tag menu holds phone geometry', async ({ page }, testInfo) => {
   await mockScreens(page);
   await page.goto('/sessions');
   await page.getByRole('button', { name: 'Session actions' }).first().click();
   await page.getByRole('menuitem', { name: 'Tags' }).click();
-  await page.locator('mat-chip-grid').waitFor();
+  const item = page.getByRole('menuitemcheckbox', { name: 'appointments' });
+  await item.waitFor();
 
-  await expectCleanLayout(page, testInfo);
-  await expectNoOccludedControls(page, testInfo, 'button:not([disabled]), input');
+  // A menu lies over the page by design: what matters is that it fits the screen.
+  const viewport = page.viewportSize();
+  for (const panel of await page.locator('.mat-mdc-menu-panel').all()) {
+    const box = await panel.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(viewport!.width);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport!.height);
+  }
+  void testInfo;
 });
 
 // A service worker can serve an index naming a bundle a later deploy removed,
@@ -313,3 +357,4 @@ test('/sessions tag editor holds phone geometry', async ({ page }, testInfo) => 
 test('a bundle a deploy removed reloads into the app, not a blank screen', async ({ page }) => {
   await expectRecoversFromMissingBundle(page, '/', 'h2:text-is("Timeline")');
 });
+

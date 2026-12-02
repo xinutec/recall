@@ -9,7 +9,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -17,9 +19,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -27,12 +30,12 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -49,7 +52,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -113,14 +115,14 @@ class MeetingActivity : ComponentActivity() {
             MeetingState.setKnownTags(withContext(Dispatchers.IO) { Prefs.knownTags(ctx) })
             Tags
                 .fetch(Prefs.controlHost(ctx), Prefs.ingestToken(ctx))
-                .onSuccess { tags ->
-                    withContext(Dispatchers.IO) { Prefs.saveKnownTags(ctx, tags) }
-                    MeetingState.setKnownTags(tags)
+                .onSuccess { body ->
+                    withContext(Dispatchers.IO) { Prefs.saveKnownTags(ctx, body) }
+                    MeetingState.setKnownTags(Tags.parseList(body))
                 }.onFailure { Log.i(UI_LOG, "meeting tags not fetched: ${it.message}") }
         }
     }
 
-    private fun tag(row: RecordingRow, tags: List<String>) {
+    private fun tag(row: RecordingRow, tags: List<Long>) {
         Log.i(UI_LOG, "button: Save tags")
         lifecycleScope.launch {
             withContext(Dispatchers.IO) { MeetingLibrary.setTags(this@MeetingActivity, row, tags) }
@@ -185,7 +187,7 @@ fun MeetingScreen(
     onPlay: (RecordingRow) -> Unit,
     onUpload: (RecordingRow) -> Unit,
     onDelete: (RecordingRow) -> Unit,
-    onTags: (RecordingRow, List<String>) -> Unit,
+    onTags: (RecordingRow, List<Long>) -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -259,7 +261,7 @@ fun MeetingScreen(
     tagging?.let { row ->
         TagDialog(
             current = row.recording.tags,
-            offered = Tags.merge(knownTags, recordings.flatMap { it.recording.tags }),
+            known = knownTags,
             onSave = {
                 onTags(row, it)
                 tagging = null
@@ -484,21 +486,15 @@ private fun RecordingItem(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TagRow(row: RecordingRow, onTags: (RecordingRow) -> Unit) {
+    val known by MeetingState.knownTags.collectAsStateWithLifecycle()
     val editable = row.state == RecordingState.HELD || row.state == RecordingState.QUEUED
-    val tags = row.recording.tags
+    val tags = Tags.of(row.recording.tags, known)
     if (tags.isEmpty() && !editable) return
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        tags.forEach { tag ->
-            Text(
-                "# $tag",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.align(Alignment.CenterVertically),
-            )
-        }
+        tags.forEach { tag -> TagLabel(tag, Modifier.align(Alignment.CenterVertically)) }
         if (editable) {
             TextButton(onClick = { onTags(row) }) {
                 Text(if (tags.isEmpty()) "Add tags" else "Change tags")
@@ -507,66 +503,66 @@ private fun TagRow(row: RecordingRow, onTags: (RecordingRow) -> Unit) {
     }
 }
 
-/** Pick from the tags recall knows, or type a new one. */
+/** A tag in its own colour, as recall shows it. */
+@Composable
+private fun TagLabel(tag: Tag, modifier: Modifier = Modifier) {
+    Text(
+        tag.name,
+        style = MaterialTheme.typography.labelLarge,
+        color = Color(Tags.textOn(tag.color)),
+        modifier =
+            modifier
+                .background(tagColor(tag), RoundedCornerShape(8.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
+}
+
+private fun tagColor(tag: Tag) = Color(0xFF000000 or tag.color.toLong(16))
+
+/** Pick from the owner's tags; they are made on recall's Tags page. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TagDialog(
-    current: List<String>,
-    offered: List<String>,
-    onSave: (List<String>) -> Unit,
+    current: List<Long>,
+    known: List<Tag>,
+    onSave: (List<Long>) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var picked by remember { mutableStateOf(current) }
-    var typed by remember { mutableStateOf("") }
-    val add = {
-        picked = Tags.add(picked, typed)
-        typed = ""
-    }
+    var picked by remember { mutableStateOf(current.toSet()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Tags") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val choices = Tags.merge(offered, picked)
-                if (choices.isNotEmpty()) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        choices.forEach { tag ->
-                            val on = picked.any { it.equals(tag, ignoreCase = true) }
-                            FilterChip(
-                                selected = on,
-                                onClick = {
-                                    picked =
-                                        if (on) {
-                                            picked.filterNot { it.equals(tag, ignoreCase = true) }
-                                        } else {
-                                            picked + tag
-                                        }
-                                },
-                                label = { Text(tag) },
-                            )
-                        }
+            if (known.isEmpty()) {
+                Text(
+                    "No tags yet. Make them on recall's Tags page, then pick them here.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            } else {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    known.forEach { tag ->
+                        val on = tag.id in picked
+                        FilterChip(
+                            selected = on,
+                            onClick = { picked = if (on) picked - tag.id else picked + tag.id },
+                            label = { Text(tag.name) },
+                            leadingIcon = {
+                                Box(Modifier.size(12.dp).background(tagColor(tag), CircleShape))
+                            },
+                            colors =
+                                FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = tagColor(tag),
+                                    selectedLabelColor = Color(Tags.textOn(tag.color)),
+                                ),
+                        )
                     }
                 }
-                OutlinedTextField(
-                    value = typed,
-                    onValueChange = { typed = it },
-                    label = { Text("New tag") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { add() }),
-                    trailingIcon = {
-                        TextButton(onClick = add, enabled = Tags.clean(typed) != null) {
-                            Text("Add")
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
         },
-        // Words typed but not added are meant too.
         confirmButton = {
             TextButton(
-                onClick = { onSave(Tags.add(picked, typed)) },
+                onClick = { onSave(known.map { it.id }.filter { it in picked }) },
+                enabled = known.isNotEmpty(),
             ) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },

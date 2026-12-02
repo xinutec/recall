@@ -75,15 +75,12 @@ object Prefs {
     fun uploadToken(ctx: Context): String = ingestToken(ctx).ifBlank { deviceToken(ctx) }
 
     /** The owner's tags as recall last gave them, for the picker out of its reach. */
-    fun knownTags(ctx: Context): List<String> =
-        prefs(ctx)
-            .getString(KEY_KNOWN_TAGS, "")
-            .orEmpty()
-            .lines()
-            .filter { it.isNotBlank() }
+    fun knownTags(ctx: Context): List<Tag> =
+        Tags.parseList(prefs(ctx).getString(KEY_KNOWN_TAGS, "").orEmpty())
 
-    fun saveKnownTags(ctx: Context, tags: List<String>) {
-        prefs(ctx).edit().putString(KEY_KNOWN_TAGS, tags.joinToString("\n")).apply()
+    /** [body]: `GET /api/tags`'s answer, kept as it came. */
+    fun saveKnownTags(ctx: Context, body: String) {
+        prefs(ctx).edit().putString(KEY_KNOWN_TAGS, body).apply()
     }
 
     fun saveIngestToken(ctx: Context, token: String) {

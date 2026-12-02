@@ -2,6 +2,6 @@
 
 export type SessionTagsRequest = { 
 /**
- * Every tag the session should have; empty clears them.
+ * The ids of every tag the session should have; empty clears them.
  */
-tags: Array<string>, };
+tags: Array<number>, };

@@ -1,6 +1,6 @@
 //! API turns as the lines a person reads. Pure apart from the local offset.
 
-use crate::api::{Conversation, Export, Session, Speaker, Turn};
+use crate::api::{Conversation, Export, Session, Speaker, Tag, Turn};
 use chrono::{DateTime, Local};
 
 fn local(iso: &str) -> Option<DateTime<Local>> {
@@ -170,7 +170,8 @@ pub fn sessions(items: &[Session]) -> String {
             let tags = if s.tags.is_empty() {
                 String::new()
             } else {
-                format!("  [{}]", s.tags.join(", "))
+                let names: Vec<&str> = s.tags.iter().map(|t| t.name.as_str()).collect();
+                format!("  [{}]", names.join(", "))
             };
             format!(
                 "{}  {}  {:>7}  {:>4} turns  {who}{tags}",
@@ -179,6 +180,31 @@ pub fn sessions(items: &[Session]) -> String {
                 duration(&s.start, &s.end),
                 s.turn_count,
             )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The asker's tags: name, colour, how many sessions carry it, description.
+#[must_use]
+pub fn tags(items: &[Tag]) -> String {
+    if items.is_empty() {
+        return "no tags yet — make them on the Tags page".to_owned();
+    }
+    let width = items
+        .iter()
+        .map(|t| t.name.chars().count())
+        .max()
+        .unwrap_or(0);
+    items
+        .iter()
+        .map(|t| {
+            format!(
+                "{:width$}  #{}  {:>4} sessions  {}",
+                t.name, t.color, t.sessions, t.description
+            )
+            .trim_end()
+            .to_owned()
         })
         .collect::<Vec<_>>()
         .join("\n")

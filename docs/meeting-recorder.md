@@ -57,11 +57,11 @@ server names the session from `start`, and a name, if wanted, is given in recall
 
 ## Tags
 
-A held or queued recording carries tags in `<name>.ogg.tags`, one per line,
-which moves with it from directory to directory and goes up as one `tag` field
-each. After the upload they are recall's, changed there. The picker offers the
-owner's tags from `GET /api/tags`, cached in `Prefs` for when recall is out of
-reach, and any on the phone's own recordings.
+A held or queued recording carries the ids of its tags in `<name>.ogg.tags`, one
+per line, which moves with it from directory to directory and goes up as one
+`tag` field each. After the upload they are recall's, changed there. The picker
+offers the owner's tags, made on recall's Tags page, from `GET /api/tags`,
+cached in `Prefs` for when recall is out of reach; it makes none.
 
 ## Credentials
 

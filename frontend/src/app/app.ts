@@ -85,6 +85,7 @@ export class App {
   /** Screens drilled into from the menu, each declaring its way up. */
   protected readonly more: readonly NavItem[] = [
     { path: '/labels', label: 'Labels', icon: 'label', exact: false },
+    { path: '/tags', label: 'Tags', icon: 'sell', exact: false },
   ];
 
   // Capture state, polled so the banner follows a window ending on its own.
@@ -118,9 +119,7 @@ export class App {
   });
   protected readonly transitionLabel = computed(
     () =>
-      ({ off: 'Stopping', recording: 'Starting', held: 'Pausing', fault: 'Starting' })[
-        this.mode()
-      ],
+      ({ off: 'Stopping', recording: 'Starting', held: 'Pausing', fault: 'Starting' })[this.mode()],
   );
   // The mic stopped reporting, so its state is unknown.
   protected readonly unreachable = computed(() => !this.capture().micReachable);
