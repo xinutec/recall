@@ -106,6 +106,7 @@ crate::statements! {
     RENAME_TOMBSTONES: Meaning = "UPDATE deleted_segments SET source_id = ?2 WHERE source_id = ?1";
     RENAME_EDITS: Meaning = "UPDATE edits SET source_id = ?2 WHERE source_id = ?1";
     RENAME_LINES: Meaning = "UPDATE rendered_lines SET source_id = ?2 WHERE source_id = ?1";
+    RENAME_TAGS: Meaning = "UPDATE session_tags SET source_id = ?2 WHERE source_id = ?1";
     INSERT_SOURCE: Meaning =
         "INSERT INTO sources (id, name, kind, owner) VALUES (?1, ?2, ?3, ?4)";
 }
@@ -553,7 +554,13 @@ fn rename_rows(
     );
     RENAME_AUDIO.execute(&tx, paths)?;
     RESOURCE_AUDIO.execute(&tx, paths)?;
-    for statement in [RENAME_EVENTS, RENAME_TOMBSTONES, RENAME_EDITS, RENAME_LINES] {
+    for statement in [
+        RENAME_EVENTS,
+        RENAME_TOMBSTONES,
+        RENAME_EDITS,
+        RENAME_LINES,
+        RENAME_TAGS,
+    ] {
         statement.execute(&tx, (from.as_str(), to.as_str()))?;
     }
     DROP_SOURCE.execute(&tx, [from.as_str()])?;

@@ -507,3 +507,71 @@ fn a_rename_refuses_a_missing_source_and_a_taken_id() {
         "a refusal moves nothing"
     );
 }
+
+/// Every table in either plane with a column naming a source: a rename that
+/// misses one leaves rows under the old id, cut off from the source.
+fn rows_naming(conn: &rusqlite::Connection, source: &str) -> Vec<String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT m.name, p.name FROM sqlite_master m, pragma_table_info(m.name) p
+             WHERE m.type = 'table' AND m.name != 'sources'
+               AND p.name IN ('source', 'source_id')",
+        )
+        .expect("columns");
+    let columns: Vec<(String, String)> = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .expect("rows")
+        .collect::<Result<_, _>>()
+        .expect("collect");
+    columns
+        .into_iter()
+        .filter(|(table, column)| {
+            count(
+                conn,
+                &format!("SELECT count(*) FROM {table} WHERE {column} = '{source}'"),
+            ) > 0
+        })
+        .map(|(table, column)| format!("{table}.{column}"))
+        .collect()
+}
+
+/// A rename leaves nothing under the old id, in any table that names a source:
+/// the session's tags went missing once, a table added after the rename was.
+#[test]
+fn a_rename_leaves_no_row_under_the_old_id_in_any_table() {
+    let mut fleet = fleet();
+    let root = fleet.dir.path().to_owned();
+    fleet
+        .meaning
+        .execute_batch(
+            "UPDATE sources SET owner = 'a' WHERE id = 'usb';
+             INSERT INTO tags (id, owner, name, color) VALUES (1, 'a', 'work', '0e8a16');
+             INSERT INTO session_tags (source_id, tag_id) VALUES ('usb', 1);",
+        )
+        .expect("a tagged source");
+    assert!(
+        !rows_naming(&fleet.meaning, "usb").is_empty(),
+        "the sweep sees rows to move"
+    );
+
+    recalld::forget::rename_source(
+        &mut fleet.meaning,
+        &mut fleet.ingest,
+        &root,
+        &transcript::SourceId::parse("usb").expect("id"),
+        &transcript::SourceId::parse("usb-1").expect("id"),
+        true,
+    )
+    .expect("rename");
+
+    assert_eq!(rows_naming(&fleet.meaning, "usb"), Vec::<String>::new());
+    assert_eq!(rows_naming(&fleet.ingest, "usb"), Vec::<String>::new());
+    assert_eq!(
+        count(
+            &fleet.meaning,
+            "SELECT count(*) FROM session_tags WHERE source_id = 'usb-1'"
+        ),
+        1,
+        "the tag went with it"
+    );
+}
