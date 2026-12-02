@@ -4,7 +4,7 @@ import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router } from '@angular/router';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { Sessions, withTags } from './sessions';
@@ -206,5 +206,37 @@ describe('Sessions', () => {
     expect(setSessionTags).toHaveBeenLastCalledWith('meeting-1', [1, 2]);
     c.toggleTag(session('meeting-1', [work, budget]), work);
     expect(setSessionTags).toHaveBeenLastCalledWith('meeting-1', [2]);
+  });
+
+  it('two ticks in a row both stick, and each shows at once, before the server answers', () => {
+    const { c, setSessionTags } = setup();
+    const answers: Subject<{ ok: boolean }>[] = [];
+    setSessionTags.mockImplementation(() => {
+      const answer = new Subject<{ ok: boolean }>();
+      answers.push(answer);
+      return answer;
+    });
+    const s = session('meeting-1', []);
+
+    c.toggleTag(s, work);
+    expect(c.hasTag(s, work)).toBe(true); // ticked before any answer
+    c.toggleTag(s, budget); // the list has not reloaded: `s` still has no tags
+
+    expect(setSessionTags).toHaveBeenCalledTimes(1); // one write at a time
+    answers[0].next({ ok: true });
+    answers[0].complete();
+    expect(setSessionTags).toHaveBeenLastCalledWith('meeting-1', [1, 2]);
+    expect(c.hasTag(s, budget)).toBe(true);
+  });
+
+  it('a refused change goes back to what the server has', () => {
+    const { c, setSessionTags, open } = setup();
+    setSessionTags.mockImplementation(() => throwError(() => new Error('down')));
+    const s = session('meeting-1', [work]);
+
+    c.toggleTag(s, work);
+
+    expect(c.hasTag(s, work)).toBe(true);
+    expect(open).toHaveBeenCalled();
   });
 });

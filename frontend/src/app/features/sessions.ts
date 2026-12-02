@@ -31,6 +31,11 @@ export function languageLabel(code: string | null | undefined): string {
   return LANGUAGES.find((l) => l.code === (code ?? ''))?.label ?? 'Automatic';
 }
 
+/** The same tags in the same order; absent is never the same. */
+function sameIds(a: readonly number[] | undefined, b: readonly number[]): boolean {
+  return a?.length === b.length && a.every((id, i) => id === b[i]);
+}
+
 /** The sessions carrying every one of `ids`; none picked is all. */
 export function withTags(items: readonly Session[], ids: readonly number[]): Session[] {
   return items.filter((s) => ids.every((id) => s.tags.some((t) => t.id === id)));
@@ -152,20 +157,56 @@ export class Sessions {
     });
   }
 
+  /**
+   * Each session's tags as the last ticks left them, ahead of the server: the menu
+   * stays open for several ticks, and each must build on the one before.
+   */
+  private readonly ticked = signal<ReadonlyMap<string, readonly number[]>>(new Map());
+  /** Sessions with a write in flight; one at a time, so they land in order. */
+  private readonly writing = new Set<string>();
+
+  private tagIds(s: Session): readonly number[] {
+    return this.ticked().get(s.id) ?? s.tags.map((t) => t.id);
+  }
+
   protected hasTag(s: Session, tag: Tag): boolean {
-    return s.tags.some((t) => t.id === tag.id);
+    return this.tagIds(s).includes(tag.id);
   }
 
   /** Put `tag` on `s`, or take it off, at once. */
   protected toggleTag(s: Session, tag: Tag): void {
-    const ids = s.tags.map((t) => t.id);
-    const next = this.hasTag(s, tag) ? ids.filter((id) => id !== tag.id) : [...ids, tag.id];
-    this.api.setSessionTags(s.id, next).subscribe({
+    const ids = this.tagIds(s);
+    const next = ids.includes(tag.id) ? ids.filter((id) => id !== tag.id) : [...ids, tag.id];
+    this.ticked.update((now) => new Map(now).set(s.id, next));
+    this.write(s.id);
+  }
+
+  /** Send `id`'s ticked tags; a write already in flight sends the latest when it lands. */
+  private write(id: string): void {
+    const ids = this.ticked().get(id);
+    if (!ids || this.writing.has(id)) return;
+    this.writing.add(id);
+    this.api.setSessionTags(id, [...ids]).subscribe({
       next: () => {
+        this.writing.delete(id);
+        // Ticked again while this was in flight: send what is there now.
+        if (!sameIds(this.ticked().get(id), ids)) {
+          this.write(id);
+          return;
+        }
         this.data.reload();
         this.catalog.reload();
       },
-      error: () => failed(this.snack, 'Could not change the tags'),
+      error: () => {
+        this.writing.delete(id);
+        // Back to what the server has.
+        this.ticked.update((now) => {
+          const left = new Map(now);
+          left.delete(id);
+          return left;
+        });
+        failed(this.snack, 'Could not change the tags');
+      },
     });
   }
 
