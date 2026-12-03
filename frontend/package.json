@@ -30,7 +30,7 @@
     "@angular/platform-browser": "^22.2.6",
     "@angular/router": "^22.2.6",
     "@angular/service-worker": "^22.2.6",
-    "@xinutec/ui-scaffold": "github:xinutec/ui-harness#bd24f2007e80d5c96342ac8e07219756af01cc74&path:/scaffold",
+    "@xinutec/ui-scaffold": "github:xinutec/ui-harness#fa5620680b0cb28a7f149db52880e0d1b632b087&path:/scaffold",
     "material-icons": "^1.13.14",
     "rxjs": "~7.8.2",
     "tslib": "^2.9.1"
@@ -40,7 +40,7 @@
     "@angular/cli": "^22.2.7",
     "@angular/compiler-cli": "^22.2.6",
     "@playwright/test": "1.63.0",
-    "@xinutec/ui-harness": "github:xinutec/ui-harness#bd24f2007e80d5c96342ac8e07219756af01cc74",
+    "@xinutec/ui-harness": "github:xinutec/ui-harness#fa5620680b0cb28a7f149db52880e0d1b632b087",
     "angular-eslint": "^22.6.0",
     "eslint": "^10.15.0",
     "jsdom": "^30.1.3",

@@ -20,7 +20,7 @@ allowBuilds:
   esbuild: true
   lmdb: true
   msgpackr-extract: true
-  "@xinutec/ui-harness@https://codeload.github.com/xinutec/ui-harness/tar.gz/bd24f2007e80d5c96342ac8e07219756af01cc74": true
+  "@xinutec/ui-harness@https://codeload.github.com/xinutec/ui-harness/tar.gz/fa5620680b0cb28a7f149db52880e0d1b632b087": true
 
 # Two floors the Angular toolchain will not reach on its own, so `pnpm update`
 # cannot shift either — nothing in the tree asks for a newer version, and an
