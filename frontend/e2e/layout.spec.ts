@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 // Checks that only a painted layout shows: overlapping text, horizontal
 // overflow, controls behind the bottom nav, clipped icons.
 import {
+  expectBackGoesUp,
   expectViewportIsPhone,
   expectIconFontLoaded,
   expectCleanLayout,
@@ -296,6 +297,10 @@ async function mockScreens(page: Page): Promise<void> {
 for (const { route, url } of screens(routesFrom('e2e/routes.json'), { id: 'test' })) {
   const loaded = LOADED[route];
   const path = url + (loaded?.query ?? '');
+  test(`back from ${route} as the first screen goes up`, async ({ page }) => {
+    await mockScreens(page);
+    await expectBackGoesUp(page, path);
+  });
   test(`${path} holds phone geometry`, async ({ page }, testInfo) => {
     if (!loaded) throw new Error(`${route} is routed but has no entry in LOADED`);
     const { anchor } = loaded;
@@ -357,4 +362,3 @@ test('/sessions tag menu holds phone geometry', async ({ page }, testInfo) => {
 test('a bundle a deploy removed reloads into the app, not a blank screen', async ({ page }) => {
   await expectRecoversFromMissingBundle(page, '/', 'h2:text-is("Timeline")');
 });
-
