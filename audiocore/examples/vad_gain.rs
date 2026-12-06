@@ -1,5 +1,5 @@
 //! How loud a stored segment is, how far the detector lifts it, and how much
-//! speech it then hears. Compare against a peer's same minute (#1485).
+//! speech it then hears. Compare against a peer's same minute.
 
 use audiocore::decode;
 use audiocore::vad::{Detector, Region, detection_gain};

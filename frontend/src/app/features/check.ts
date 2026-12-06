@@ -83,7 +83,7 @@ const PAD_S = 1;
 
 /** Line by line through a day: each plays by itself, and a person fixes the
  * words, says they are right, or says nobody spoke. Each is filed as words heard
- * and vouched for, which is what scoring the transcripts needs (#1461). */
+ * and vouched for, which is what scoring the transcripts needs. */
 @Component({
   selector: 'app-check',
   imports: [

@@ -1,4 +1,4 @@
-//! The runner-shim contract, from the Rust side (#1830): the committed examples
+//! The runner-shim contract, from the Rust side: the committed examples
 //! in `tests/fixtures/shim/` are what `audiocore::shim` writes and reads.
 //! `tests/test_shim_contract.py` holds the Python shims to the same files.
 

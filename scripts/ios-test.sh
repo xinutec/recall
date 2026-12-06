@@ -12,7 +12,7 @@ set -euo pipefail
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/ios"
 
 # The project is generated from project.yml, gitignored, and lists every source
-# file, so a stale one misses new files (#1381). Regenerating takes a second.
+# file, so a stale one misses new files. Regenerating takes a second.
 # From the flake's locked nixpkgs: the registry's moves, and a moved one
 # builds the Swift toolchain from source.
 nix run --inputs-from 'git+file:..?ref=HEAD' nixpkgs#xcodegen -- generate --quiet

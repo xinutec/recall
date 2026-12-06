@@ -286,7 +286,7 @@ fn gated(result: std::io::Result<audiocore::capture::Window>) -> ExitCode {
     }
 }
 
-/// The LAN heartbeat fallback. Not gated on the pause, when the heartbeat is
+/// The LAN heartbeat fallback. Not gated on the window: with none open, the heartbeat is
 /// the only signal; stores nothing, so no `--root`.
 fn run_beat_relay(url: &str, port: Option<u16>) -> ExitCode {
     let port = port.unwrap_or(audiod::beat_relay::DEFAULT_RELAY_PORT);

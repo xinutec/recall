@@ -1,5 +1,5 @@
 //! Known speech, played into the house through its loudspeakers, scored per
-//! microphone against the text that was played (#1388).
+//! microphone against the text that was played.
 //!
 //! The household's own transcripts have no reference: a word error rate needs
 //! someone to have checked every word. Played speech from a public test set

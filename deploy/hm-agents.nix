@@ -137,7 +137,7 @@ in
     extra = { ProcessType = "Interactive"; };
   };
 
-  # LAN fallback for the mic heartbeat (#888), separate from the capture agents: a
+  # LAN fallback for the mic heartbeat, separate from the capture agents: a
   # capture being off closes the ingest listener, and then the heartbeat is the only
   # signal left.
   #
@@ -157,7 +157,7 @@ in
   # seconds and hides it when the archive pass reaches that minute.
   #
   # It keeps no store: the post is the write, so it never touches the archive
-  # volume and its stalls (#1412).
+  # volume and its stalls.
   launchd.agents."org.xinutec.recall-live" = daemon {
     label = "org.xinutec.recall-live";
     name = "live";
@@ -194,7 +194,7 @@ in
   #
   # Interactive, overriding the Background default: Background is macOS's
   # throttled class, and sox reads CoreAudio in real time. Starved, its buffer
-  # overruns and samples are lost for good (#1330); under load a throttled
+  # overruns and samples are lost for good; under load a throttled
   # recorder lost about half the wall clock.
   launchd.agents."org.xinutec.recall-capture" = daemon {
     label = "org.xinutec.recall-capture";
@@ -240,7 +240,7 @@ in
     };
   };
 
-  # Keeps the agents' logs bounded (#1656). Hourly; it touches nothing but
+  # Keeps the agents' logs bounded. Hourly; it touches nothing but
   # ~/Library/Logs/recall.
   launchd.agents."org.xinutec.recall-logrotate" = daemon {
     label = "org.xinutec.recall-logrotate";

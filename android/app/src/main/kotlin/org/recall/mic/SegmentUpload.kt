@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Delivers closed segments to recalld's ingest, oldest first. A delivery counts
  * only when the receipt's sha-256 and length match the bytes sent
- * (docs/architecture.md, decision 3); then the segment moves to `delivered/`. A
+ * (docs/architecture.md, "Recorders"); then the segment moves to `delivered/`. A
  * 409 or a refusal moves it to `conflict/` for a person to look at; anything else
  * waits for the next pass.
  *

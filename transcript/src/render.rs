@@ -1,5 +1,5 @@
-//! The lines a clip shows, as a function of what was heard and what people did
-//! (#1915). The only place a [`Line`] is made.
+//! The lines a clip shows, as a function of what was heard and what people did.
+//! The only place a [`Line`] is made.
 //!
 //! Every rule is here once:
 //!

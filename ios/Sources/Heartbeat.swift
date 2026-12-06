@@ -4,7 +4,7 @@ import Foundation
     import UIKit
 #endif
 
-/// "Still here", once an hour, whether or not anything streams (#837): audio alone
+/// "Still here", once an hour, whether or not anything streams: audio alone
 /// cannot tell a dead app from a quiet room or a pause.
 ///
 /// Sent to Isis, reachable from anywhere over WireGuard, so a phone that is out still
@@ -19,7 +19,7 @@ enum Heartbeat {
     /// grader's thresholds are multiples of.
     static let every: TimeInterval = 60 * 60
 
-    /// First retry after a failed beat; doubles per failure up to `every` (#886).
+    /// First retry after a failed beat; doubles per failure up to `every`.
     private static let retryBase: TimeInterval = 60
 
     /// When this process started (first touched at launch), so restarts show.
@@ -74,7 +74,7 @@ enum Heartbeat {
             "version": version,
             "startedAt": iso(startedAt),
             "streaming": streaming,
-            // A running app that cannot open its mic (#887).
+            // A running app that cannot open its mic.
             "micOk": micOk,
             "droppedBytes": droppedBytes,
         ]
@@ -109,7 +109,7 @@ enum Heartbeat {
     }
 
     /// POST one beat to Isis, else to the recorder's LAN address, where the Mac
-    /// relays it (#888): a phone at home with its tunnel off still records, so must
+    /// relays it: a phone at home with its tunnel off still records, so must
     /// not read as dead. The relay marks what it forwards.
     @discardableResult
     static func send(

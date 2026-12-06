@@ -1,5 +1,5 @@
 //! The Mac's sync plane. The Mac is a one-way `WireGuard` peer: it dials the
-//! fleet and nothing dials back, so a pause pressed in the web UI reaches the
+//! fleet and nothing dials back, so a window opened in the web UI reaches the
 //! microphone by the Mac long-polling [`capture_route`].
 //!
 //! The credential is `RECALL_SYNC_TOKEN`, shared by both ends; it grants
@@ -171,7 +171,7 @@ pub async fn vocabulary_prompt_route(
 }
 
 /// `GET /sync/devices/heartbeats`: each mic app's last beat, for fleetwatch's
-/// mic check (`xinutec-infra/mac-mini/recall_mics.py`).
+/// mic check (`xinutec-infra/plan/runner/src/recorders.rs`).
 pub async fn heartbeats_route(State(st): State<Arc<Gate>>) -> Response {
     gated_read(&st, "sync heartbeats", crate::devices::beats_out).await
 }

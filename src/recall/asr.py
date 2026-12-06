@@ -145,7 +145,7 @@ def unfreeze_sampling() -> None:
     Its `categorical` is `@mx.compile`d without the random state as an input,
     which freezes one key, so the fallback meant to escape a repetition loop
     repeats the same noise and makes loops. On four stuck clips, three runs
-    each: 7 of 15 looped as shipped, 0 of 15 with the state passed (#1764).
+    each: 7 of 15 looped as shipped, 0 of 15 with the state passed.
     """
     import mlx.core as mx  # noqa: PLC0415 - lazy, as mlx_whisper
     from mlx_whisper import decoding  # noqa: PLC0415 - lazy, as mlx_whisper

@@ -1,4 +1,4 @@
-//! Clip identity (#1911): the one place that reads and writes `clips` in
+//! Clip identity: the one place that reads and writes `clips` in
 //! `ingest.sqlite`, and the only constructor of a [`ClipId`] from storage.
 //!
 //! A stored file gets its clip from the database itself (the

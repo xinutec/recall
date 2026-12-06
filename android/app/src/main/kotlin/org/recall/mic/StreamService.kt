@@ -229,7 +229,7 @@ class StreamService : Service() {
                 // whether this socket connected.
                 record = openRecord(bufSize)
                 record.startRecording()
-                // So a meeting recording waits for the release (#1472).
+                // So a meeting recording waits for the release.
                 MicHandover.acquired()
                 MicState.setMicOk(true)
                 segments =
@@ -365,12 +365,12 @@ class StreamService : Service() {
     }
 
     /**
-     * The hourly heartbeat, for as long as the service lives (#837), starting at once.
+     * The hourly heartbeat, for as long as the service lives, starting at once.
      * Its own thread: [streamLoop] blocks in `read` or a reconnect sleep, and a beat
      * there would keep the schedule of the very thing it reports on.
      */
     private fun beatLoop(controlHost: String, host: String, deviceId: String) {
-        // Consecutive failures, which shorten the next wait (#886).
+        // Consecutive failures, which shorten the next wait.
         var failures = 0
         val drops = Heartbeat.DropsSinceBeat()
         while (running) {

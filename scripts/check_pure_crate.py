@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """`transcript` stays pure: no dependency that can do IO, no IO in its source.
 
-The crate holds recall's domain and, later, `render` (#1911). Purity there is
+The crate holds recall's domain and, later, `render`. Purity there is
 the point: a function of its arguments can be tested without a database and
 cannot quietly depend on one. Rust has no effect types to say so, so this says
 it twice:

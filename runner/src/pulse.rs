@@ -9,7 +9,7 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 /// archive is unreachable; a failure just leaves it stale.
 ///
 /// On a background thread: on an external volume `open()` can hang instead of
-/// returning `EPERM`, and that must not stop the worker. `rows` is the
+/// returning `EPERM`, and that must not stop the runner. `rows` is the
 /// segments the shim returned.
 pub fn stamp_pulse(path: Option<&Path>, started: DateTime<Utc>, rows: usize) {
     let Some(path) = path else { return };
@@ -40,7 +40,7 @@ fn offer(path: PathBuf, body: String) {
     }
 }
 
-/// Wait at most `limit` for the last beat to land, before exiting (#1480).
+/// Wait at most `limit` for the last beat to land, before exiting.
 /// Bounded, since `open()` on the archive volume can hang.
 #[must_use]
 pub fn settle(limit: std::time::Duration) -> bool {

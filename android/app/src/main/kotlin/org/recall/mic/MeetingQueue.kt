@@ -204,7 +204,7 @@ object MeetingQueue {
     private fun failureFile(audio: File) = File(audio.parentFile, audio.name + FAILURE_SUFFIX)
 
     /**
-     * What the phone still holds that it was told to send (#77). `oldestStart` is the
+     * What the phone still holds that it was told to send. `oldestStart` is the
      * recording's start, the only time the phone keeps; `reason` the newest failure.
      */
     fun state(outbox: File, zone: ZoneId): OutboxState {

@@ -11,7 +11,7 @@ import java.time.Instant
 import java.time.format.DateTimeFormatter
 
 /**
- * "Still here", once an hour, whether or not anything streams (#837): audio alone cannot
+ * "Still here", once an hour, whether or not anything streams: audio alone cannot
  * tell a dead app from a quiet room or a pause.
  *
  * Sent to Isis, reachable from anywhere over WireGuard, so a phone that is out still
@@ -28,7 +28,7 @@ object Heartbeat {
      * grader's thresholds are multiples of. */
     const val EVERY_MINUTES = 60L
 
-    /** First retry after a failed beat; doubles per failure up to [EVERY_MINUTES] (#886). */
+    /** First retry after a failed beat; doubles per failure up to [EVERY_MINUTES]. */
     private const val RETRY_BASE_MINUTES = 1L
 
     /** When this process started (on class load, by the service), so restarts show. */
@@ -74,7 +74,7 @@ object Heartbeat {
             .put("version", version)
             .put("startedAt", DateTimeFormatter.ISO_INSTANT.format(startedAt))
             .put("streaming", streaming)
-            // A running app that cannot open its mic (#887).
+            // A running app that cannot open its mic.
             .put("micOk", micOk)
             .put("droppedBytes", droppedBytes)
             // Absent when unknown, rather than a guess.
@@ -128,7 +128,7 @@ object Heartbeat {
     ): Boolean {
         val body =
             body(device, version(ctx), startedAt, streaming, charging(ctx), micOk, droppedBytes)
-        // Isis first, then the recorder's LAN address, where the Mac relays beats (#888):
+        // Isis first, then the recorder's LAN address, where the Mac relays beats:
         // a phone at home with its tunnel off still records, so must not read as dead.
         for (host in hostsToTry(controlHost, lanHost)) {
             if (post(body, host)) return true

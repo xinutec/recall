@@ -14,11 +14,11 @@ const RECOVERY_KEY = 'recall.sw-recovery-attempted';
 /**
  * Self-update: the Angular side of `@xinutec/ui-harness/sw-updates`, which
  * holds the rules. A cached shell without an update path would never learn of
- * a newer build (dev-lint#1384).
+ * a newer build.
  *
- * Only the shell is cached; `ngsw-config.json` has no dataGroups. A cached
- * `/api/capture` could show the mics recording when they had stopped, so
- * offline the app opens and shows nothing.
+ * What the reading screens fetched is kept too (`ngsw-config.json`'s
+ * dataGroups), but never `/api/capture`: a kept copy could show the mics
+ * recording when they had stopped.
  */
 @Injectable({ providedIn: 'root' })
 export class SwUpdates {

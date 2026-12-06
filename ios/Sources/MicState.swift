@@ -64,7 +64,7 @@ enum MicPhase: Equatable {
 @MainActor
 final class MicState: ObservableObject {
     @Published var running = false  // user pressed Start
-    /// False while the mic will not open. Sent in the heartbeat (#887). Starts
+    /// False while the mic will not open. Sent in the heartbeat. Starts
     /// true: not known to be broken.
     @Published var micOk = true
     @Published var connected = false  // TCP up and streaming

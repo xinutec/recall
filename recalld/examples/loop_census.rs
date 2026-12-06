@@ -37,7 +37,7 @@ fn main() {
             continue;
         }
         let (clip, source, quiet, body) = (f[0], f[1], f[3].parse::<f64>().unwrap_or(-1.0), f[4]);
-        // Split by how much of the block was really recorded (#1661).
+        // Split by how much of the block was really recorded.
         let kind = if source == "room" {
             match quiet {
                 q if q < 0.0 => "room (coverage unknown)",

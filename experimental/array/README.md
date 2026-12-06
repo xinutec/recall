@@ -142,7 +142,7 @@ Every mic but pixel5 already transcribes this at 1–3%: 4 to 10 errors, the
 differences a handful of words. Speech this clear and this loud is not limited
 by the room, so neither combiner can show a gain on it. The test that can is
 harder material: the same corpus played much quieter (a distant or soft
-talker), or hand-checked conversation (#1470).
+talker), or hand-checked conversation.
 
 ## Quiet speech and a real voice, 2026-10-24: a gain only at the edge of audibility
 
@@ -168,4 +168,4 @@ errors:
   against the best mic's 104, though three phones alone heard nothing.
 - So at home the room's acoustics are not what limits accuracy, and recall's
   best-mic-per-stretch already captures nearly all of it. Parked here: the tool
-  is ready if real conversation shows acoustic errors it could fix (#1470).
+  is ready if real conversation shows acoustic errors it could fix.

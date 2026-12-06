@@ -60,7 +60,7 @@ class MeetingUpload(
         return if (stuck) Result.retry() else Result.success()
     }
 
-    /** Report what is still here (#77); best-effort, never failing the pass. */
+    /** Report what is still here; best-effort, never failing the pass. */
     private suspend fun report(host: String, token: String, outbox: File) {
         OutboxReport.send(
             host,

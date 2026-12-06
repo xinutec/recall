@@ -116,7 +116,7 @@ spelling (`audiocore::instant`), because instants are compared and ordered as
 text. Writers take it as a `Stamp`, which only a real instant builds, and
 triggers (v47) refuse any other spelling. Foreign keys are enforced.
 
-**A clip is a stored file** (#1911): `clips` in `ingest.sqlite` gives each one
+**A clip is a stored file**: `clips` in `ingest.sqlite` gives each one
 an id, its source, its start in integer microseconds, and its path relative to
 the data root. The database keeps the invariant itself: a trigger gives every
 file stored a clip in the same transaction, and a rename keeps the id. The file
@@ -252,7 +252,7 @@ clip; each voice's embedding is matched to the enrolled prints, best cosine per
 person, softmax across people (`transcript::voice`). Words outside every turn go
 to the nearest one, so uncovered speech still reaches a voice. A person's naming
 wins over its span, and naming a voice names it for the session. Every guess is
-shown with its strength; no bar is applied yet (#1894).
+shown with its strength; no bar is applied yet.
 
 The diarizer can put two people in one voice, and then no print of that voice
 names both. So each transcribed segment is also embedded on its own
@@ -301,7 +301,7 @@ tests must read and write, so a shape changed on one side alone fails a test.
 mlx-whisper's temperature fallback is patched to draw fresh noise per token
 (`recall.asr.unfreeze_sampling`): as shipped, its compiled sampler froze one
 random key per process, and the fallback meant to escape a repetition loop made
-them (#1764).
+them.
 
 `recall-live` is the instant feed. It keeps "within minutes" true while the
 archive pass runs 3 to 25 minutes behind (median per day, late September), for
@@ -359,7 +359,7 @@ Isis.
   corrections, the best single mic scored 0.229 median WER against 0.348 and
   0.437 for two fusion arms, 14 worse against 4 better; a control showed the
   pipeline itself cost nothing. Transcribing the selected mic once (the room
-  stream) then added nothing over each mic's own transcript (#1388), so it was
+  stream) then added nothing over each mic's own transcript, so it was
   removed; git history has `experimental/room`.
 - **Enhance the selected mic, do not stitch mics.** By ear, the best microphone
   through DeepFilterNet was the clearest version of every minute tried.
@@ -367,7 +367,7 @@ Isis.
   The quality lever is more and closer microphones.
 - **A minute is decoded whole, in the language Whisper guesses for it.**
   Splitting a minute where per-stretch language guesses change was built and
-  removed (#1388). On played speech switching language every turn it cut word
+  removed. On played speech switching language every turn it cut word
   errors from 47% to 7%; on household audio Whisper's guess on short far-field
   stretches leans English, and where the guesses disagreed with the whole
   minute, forced-decode confidence showed the speech Dutch in 13 of 17. Real

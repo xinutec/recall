@@ -1,6 +1,6 @@
 //! The segment-name grammar every recorder speaks:
 //! `<source>-YYYYMMDDTHHMMSS[.phone].<ext>`, UTC, stamped by the recorder's own
-//! clock at segment open (docs/architecture.md, decision 4). The name is the
+//! clock at segment open (docs/architecture.md, "Recorders"). The name is the
 //! only timing metadata a segment carries, so every reader parses it here.
 //!
 //! `.phone` marks a phone's own copy of a minute whose stream the host also

@@ -8,7 +8,7 @@ import java.net.URL
 import java.time.format.DateTimeFormatter
 
 /**
- * Tell the server what approved recordings this phone still holds (#77), so a stuck
+ * Tell the server what approved recordings this phone still holds, so a stuck
  * upload is visible without the phone in hand.
  *
  * A phone with no route home cannot report either, so a missing report is judged on the

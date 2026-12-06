@@ -2,8 +2,8 @@
 //! for one source only, so a stolen recorder can append audio and nothing else,
 //! and is revoked by deleting its line.
 //!
-//! A `*` line grants every source, still write-only: the Mac's backfill
-//! mirrors every device plus each uploaded meeting. No device gets `*`.
+//! A `*` line grants every source, still write-only: the Mac delivers the
+//! segments it cuts from every phone's stream. No device gets `*`.
 //!
 //! One `<source> <token>` per line; `#` comments and blank lines ignored. A
 //! mounted secret, read once at startup: rotation is a rollout. Unconfigured

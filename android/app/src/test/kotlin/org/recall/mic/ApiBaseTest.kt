@@ -3,7 +3,7 @@ package org.recall.mic
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** A host setting is either a URL (Isis, #1799) or a bare host (the Mac's relay on :8000). */
+/** A host setting is either a URL (Isis) or a bare host (the Mac's relay on :8000). */
 class ApiBaseTest {
     @Test
     fun `a value with a scheme is used as written`() {

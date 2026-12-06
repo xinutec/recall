@@ -16,7 +16,7 @@ enum Prefs {
     /// bare host.
     static let defaultControlHost = "https://recall.xinutec.org"
 
-    /// The previous default (#1799), stored by installs that edited the field; read as
+    /// The previous default, stored by installs that edited the field; read as
     /// unset.
     private static let oldDefaultControlHost = "10.100.0.2"
 

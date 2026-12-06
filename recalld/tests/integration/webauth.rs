@@ -400,7 +400,7 @@ async fn a_response_missing_what_it_must_carry_is_an_error_not_an_empty_identity
             "/index.php/apps/oauth2/api/v1/token",
             // The body is read: closing with it unread resets the connection,
             // and on macOS ureq then fails with EINVAL (12 of 4,400 calls;
-            // 0 with the body read, #1480).
+            // 0 with the body read).
             post(|_form: String| async { axum::Json(serde_json::json!({"token_type": "Bearer"})) }),
         )
         .route(
@@ -650,7 +650,7 @@ async fn login_redirects_to_nextcloud_and_the_cookie_it_later_sets_is_httponly()
     let cookie = resp.headers().get("set-cookie").unwrap().to_str().unwrap();
     assert!(cookie.contains("Max-Age=0"), "{cookie}");
     assert!(cookie.contains("Path=/"), "{cookie}");
-    // recall is https-only behind the front door (#1799), so the cookie is
+    // recall is https-only behind the front door, so the cookie is
     // Secure, and logout shares login's attributes.
     assert!(cookie.contains("Secure"), "{cookie}");
     // What the app kept to read offline goes with the session.

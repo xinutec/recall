@@ -223,8 +223,9 @@ pub struct AudioQuery {
 /// Whisper reserves 224 tokens for the prompt; stay well under it.
 const MAX_PROMPT_CHARS: usize = 600;
 
-/// The household glossary as Whisper's `initial_prompt`: speaker names, then
-/// the vocabulary, cut at the length cap.
+/// A recording's glossary as Whisper's `initial_prompt`: the names and terms
+/// `conn` sees (its owner's, through their views), names first, cut at the
+/// length cap.
 ///
 /// Kept for short clips too. On audio it cannot place, the model may emit a
 /// prompt name (about 1% of clips under two seconds), but on short fragments

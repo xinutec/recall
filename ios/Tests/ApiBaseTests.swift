@@ -2,7 +2,7 @@ import XCTest
 
 @testable import RecallMic
 
-/// The fleet moved from `http://10.100.0.2:8000` to `https://recall.xinutec.org` (#1799),
+/// The fleet moved from `http://10.100.0.2:8000` to `https://recall.xinutec.org`,
 /// while the Mac's LAN beat relay still answers a bare host on :8000. One setting holds
 /// either, so how it becomes a URL is pinned here, as on Android.
 final class ApiBaseTests: XCTestCase {

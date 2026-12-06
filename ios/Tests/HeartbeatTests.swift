@@ -48,7 +48,7 @@ final class HeartbeatTests: XCTestCase {
     }
 
     func testADeafAppSaysSoInsteadOfFallingSilent() {
-        // #887: a failed `client.start()` used to clear `Prefs.enabled`, which also
+        // A failed `client.start()` used to clear `Prefs.enabled`, which also
         // stopped the beat that would have reported it.
         XCTAssertEqual(body(micOk: false)["micOk"] as? Bool, false)
         XCTAssertEqual(body()["micOk"] as? Bool, true)
@@ -70,7 +70,7 @@ final class HeartbeatTests: XCTestCase {
     }
 
     func testTheVPNIsTriedBeforeTheLANSoTheFallbackStaysABackstop() {
-        // #888: a phone at home with its tunnel off records fine but read as dead.
+        // A phone at home with its tunnel off records fine but read as dead.
         // The LAN is the fallback, not the normal path; the relay marks beats it
         // carried.
         XCTAssertEqual(
@@ -89,7 +89,7 @@ final class HeartbeatTests: XCTestCase {
     }
 
     func testAFailedBeatRetriesSoonNotAtTheNextHourMark() {
-        // #886: the loop slept the full hour after a failure too, so a phone read as
+        // The loop slept the full hour after a failure too, so a phone read as
         // silent for an hour after its tunnel came back.
         XCTAssertEqual(Heartbeat.nextDelay(consecutiveFailures: 1), 60)
         XCTAssertEqual(Heartbeat.nextDelay(consecutiveFailures: 2), 120)

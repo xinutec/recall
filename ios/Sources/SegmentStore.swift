@@ -9,7 +9,7 @@ import Foundation
 ///   segments/conflict/   Isis holds different bytes under the name
 ///
 /// Only `evict` deletes, and only from `delivered/`, oldest first, under cache
-/// pressure; never because the server asked (docs/architecture.md, decision 2).
+/// pressure; never because the server asked (docs/architecture.md, principle 1).
 enum SegmentStore {
     /// ~2 GiB, over a day of FLAC: covers the time from upload to the server's backup.
     static let ceilingBytes: Int64 = 2 * 1024 * 1024 * 1024

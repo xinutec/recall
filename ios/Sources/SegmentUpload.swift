@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 /// Delivers closed segments to recalld's ingest. A delivery counts only when the
-/// receipt's sha-256 matches the bytes sent (docs/architecture.md, decision 3). A
+/// receipt's sha-256 matches the bytes sent (docs/architecture.md, "Recorders"). A
 /// 409, or a 410 for a minute deleted on the server, moves to `conflict/` for a
 /// person; anything else, a token refusal included, waits for the next pass.
 ///

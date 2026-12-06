@@ -595,7 +595,7 @@ private fun DevicesPanel(sources: List<SourceStatus>, selfId: String?) {
 /**
  * A recorder's state in the devices panel: "active" (someone audible), "recording,
  * quiet" (delivering, the room silent), else how long since it was last heard from.
- * Calling the middle state "idle" made a working recorder look broken (#1428).
+ * Calling the middle state "idle" made a working recorder look broken.
  */
 private fun activityLabel(source: SourceStatus): String {
     if (source.active) {

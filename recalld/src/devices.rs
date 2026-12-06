@@ -24,7 +24,7 @@ const MAX_TEXT_LEN: usize = 64;
 const MAX_REASON_LEN: usize = 200;
 
 /// How often an app beats. Android's `Heartbeat.EVERY_MINUTES` and fleetwatch's
-/// thresholds (`xinutec-infra/mac-mini/recall_mics.py`) are pinned to it.
+/// thresholds (`xinutec-infra/plan/runner/src/recorders.rs`) are pinned to it.
 pub const BEAT_EVERY_MINUTES: i64 = 60;
 
 /// Anyone can write, so the device count is capped; a stray row is evicted.

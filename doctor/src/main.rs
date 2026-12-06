@@ -96,7 +96,7 @@ fn read_archive_checks(out: &Path) -> FromArchive {
         for line in answer.stderr.lines().filter(|l| !l.trim().is_empty()) {
             eprintln!("  it had said: {line}");
         }
-        // Who else was on the disk then (#1412).
+        // Who else was on the disk then.
         for line in bounded::disk_suspects_now(20) {
             eprintln!("  on the disk then: {line}");
         }

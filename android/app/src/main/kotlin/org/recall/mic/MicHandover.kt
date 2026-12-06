@@ -4,11 +4,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Whether the stream holds the microphone, so a meeting recording waits for it to let
- * go (#1472). `stopService` is asynchronous: the capture thread releases its
+ * go. `stopService` is asynchronous: the capture thread releases its
  * `AudioRecord` only on its next pass, and a `MediaRecorder` opened before then fails.
  *
- * A paused stream releases the mic between retries, so testing this needs capture
- * running.
+ * With no window open the stream releases the mic between retries, so testing this
+ * needs a window open.
  */
 object MicHandover {
     private val held = AtomicBoolean(false)

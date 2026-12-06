@@ -65,7 +65,7 @@ enum Command {
         vad: bool,
     },
     /// Score a meeting transcript against an AMI word reference, placing every
-    /// dropped word: in time no segment covers, or inside one (#1470).
+    /// dropped word: in time no segment covers, or inside one.
     Meeting {
         /// The corpus's `words/` directory.
         #[arg(long)]

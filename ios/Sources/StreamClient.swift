@@ -5,8 +5,8 @@ import Network
 ///
 /// iOS keeps a background app running only while it holds an active audio session, so
 /// the mic is captured the whole time the client is on, and PCM is forwarded only
-/// while connected. Paused or unreachable, it keeps capturing and retries every 2 s,
-/// so a pause on the server takes effect here as it does on Android.
+/// while connected. With no window open, or out of reach, it keeps capturing and
+/// retries every 2 s, so a window closed on the server takes effect here as on Android.
 ///
 /// Loop: connect (5 s timeout), handshake, forward PCM; on a drop, wait 2 s and retry.
 final class StreamClient {

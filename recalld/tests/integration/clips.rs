@@ -1,4 +1,4 @@
-//! Clip identity (#1911): every stored file has exactly one clip, the file is
+//! Clip identity: every stored file has exactly one clip, the file is
 //! the key, and a rename keeps the id.
 
 use audiocore::instant::IngestStamp;

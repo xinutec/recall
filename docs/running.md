@@ -46,7 +46,7 @@ volume, the gate file included, and prints its checks as JSON; the parent
 touches only launchd, `~/.config` and Isis. A child silent for 60 s is abandoned
 and reported as `archive answers: no answer`, with its pid and state on stderr;
 in `U` state it cannot be killed and exits when the volume answers. The stalls
-come from other writers on the volume (#1412).
+come from other writers on the volume.
 
 ### The doctor asks Isis how it is
 

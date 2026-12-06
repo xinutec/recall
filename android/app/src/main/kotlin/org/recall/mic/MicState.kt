@@ -35,7 +35,7 @@ object MicState {
 
     /**
      * False while the mic will not open (permission revoked, held by another app).
-     * Sent in the heartbeat (#887). Starts true: not known to be broken.
+     * Sent in the heartbeat. Starts true: not known to be broken.
      */
     private val _micOk = MutableStateFlow(true)
     val micOk: StateFlow<Boolean> = _micOk.asStateFlow()

@@ -53,7 +53,6 @@ class HeartbeatTest {
 
     @Test
     fun `a deaf app says so instead of falling silent`() {
-        // #887
         assertFalse(body(micOk = false).getBoolean("micOk"))
         assertTrue(body().getBoolean("micOk"))
     }
@@ -77,7 +76,6 @@ class HeartbeatTest {
 
     @Test
     fun `the vpn is tried before the lan, so the fallback stays a backstop`() {
-        // #888
         assertEquals(
             listOf("10.100.0.2", "192.168.1.81"),
             Heartbeat.hostsToTry("10.100.0.2", "192.168.1.81"),
@@ -95,7 +93,6 @@ class HeartbeatTest {
 
     @Test
     fun `a failed beat retries soon, not at the next hour mark`() {
-        // #886
         assertEquals(1L, Heartbeat.nextDelayMinutes(1))
         assertEquals(2L, Heartbeat.nextDelayMinutes(2))
         assertEquals(4L, Heartbeat.nextDelayMinutes(3))

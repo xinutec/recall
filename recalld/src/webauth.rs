@@ -695,7 +695,7 @@ pub struct CallbackQuery {
 }
 
 /// Shared by login and logout. `Secure`: recall is served only over https
-/// (#1799); browsers treat `http://localhost` as secure, so dev still works.
+/// Browsers treat `http://localhost` as secure, so dev still works.
 const COOKIE_ATTRS: &str = "Path=/; HttpOnly; Secure; SameSite=Lax";
 
 fn set_cookie(token: &str) -> String {

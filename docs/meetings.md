@@ -16,7 +16,7 @@ The id is the local start in Europe/London, `meeting-YYYYMMDD-HHMM`
 **Language.** Unpinned, Whisper guesses per recording and can come back
 translated (Dutch as English or Italian). Pin Dutch or English at upload or from
 the session's menu (`sessions::LANGUAGES`); pinning later transcribes again and
-sets the old lines aside. No automatic guess measured better (#1470).
+sets the old lines aside. No automatic guess measured better.
 
 ## Speakers
 
@@ -49,4 +49,4 @@ its own token ([meeting-recorder.md](meeting-recorder.md)).
 The session screen, or `recall-cli sessions` and
 `recall-cli transcript meeting-20260209-1033`. Long recordings come out rough
 (mis-assigned turns, run-on blocks); correct in the app, then export, which is
-deterministic. Quality: 28% WER on the AMI meeting ES2004a (#1470).
+deterministic. Quality: 28% WER on the AMI meeting ES2004a.

@@ -17,7 +17,7 @@ class PcmSpoolTest {
 
     @Test
     fun captureNeverBlocksWhenTheSenderStalls() {
-        // The whole point (#1330/#1365 follow-up): a stalled Mac must never stop the
+        // The whole point: a stalled Mac must never stop the
         // phone reading its own microphone. Offering past capacity returns at once.
         val spool = PcmSpool(capacityBytes = 8)
         repeat(100) { spool.offer(ByteArray(4) { 7 }, 4) }

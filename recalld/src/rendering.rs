@@ -1,4 +1,4 @@
-//! The bridge from storage to [`transcript::render`] (#1911): gather one clip's
+//! The bridge from storage to [`transcript::render`]: gather one clip's
 //! inputs — its current model results, the speech detector's evidence, the
 //! edit log and the voiceprints — and render it.
 //!

@@ -1,4 +1,4 @@
-//! recall's domain, as data (#1911): clips, instants, sources, the edit log,
+//! recall's domain, as data: clips, instants, sources, the edit log,
 //! and the lines a clip shows (`render`).
 //!
 //! Nothing here does IO or reads the clock, and no dependency can

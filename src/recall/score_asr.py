@@ -62,7 +62,7 @@ def result_text(result: AsrResult) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Score every fixture; 1 if any drifted or is missing (#1433). No
+    """Score every fixture; 1 if any drifted or is missing. No
     vocabulary prompt, so a name added in the UI cannot move the numbers."""
     parser = argparse.ArgumentParser(
         prog="recall-score-asr",

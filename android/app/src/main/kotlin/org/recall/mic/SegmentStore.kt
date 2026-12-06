@@ -14,7 +14,7 @@ import java.io.File
  * | `segments/conflict/`   | Isis holds different bytes under the name, or refused it |
  *
  * Only [evict] deletes, and only from `delivered/`, oldest first, under cache
- * pressure; never because the server asked (docs/architecture.md, decision 2).
+ * pressure; never because the server asked (docs/architecture.md, principle 1).
  */
 object SegmentStore {
     private const val DIR = "segments"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sample the NIX sandbox arm of the workspace test suite (#1480).
+# Sample the NIX sandbox arm of the workspace test suite.
 #
 # `nix build --rebuild` and `--check` return on a cache hit without running any
 # tests. So each iteration changes a tracked marker, which changes the

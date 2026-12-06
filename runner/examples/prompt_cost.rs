@@ -113,7 +113,7 @@ fn run(
     (said, reached)
 }
 
-/// What the vocabulary prompt buys and what it costs, on short clips (#1665).
+/// What the vocabulary prompt buys and what it costs, on short clips.
 #[derive(Parser)]
 struct Cli {
     /// The archive's database, for the enrolled names.

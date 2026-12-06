@@ -733,7 +733,7 @@ fn forgetting_a_device_clears_its_beat_and_its_outbox_and_nothing_else() {
 }
 
 /// A cross-repo contract: Android's `Heartbeat.EVERY_MINUTES` and fleetwatch's
-/// thresholds (`xinutec-infra/mac-mini/recall_mics.py`) are built to this
+/// thresholds (`xinutec-infra/plan/runner/src/recorders.rs`) are built to this
 /// number; a change moves all three.
 #[test]
 fn the_beat_cadence_is_the_one_the_phones_and_fleetwatch_were_built_to() {

@@ -79,7 +79,7 @@ pub fn run(
         // One spawn at a time. macOS makes a pipe and marks it close-on-exec
         // in two steps, so a child another thread spawns in between inherits
         // this one's write end, and a prompt child reads as hung until that
-        // process exits (#1480). Held for the spawn only.
+        // process exits. Held for the spawn only.
         static SPAWN: Mutex<()> = Mutex::new(());
         let _one = SPAWN
             .lock()

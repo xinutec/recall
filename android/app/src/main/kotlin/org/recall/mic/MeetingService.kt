@@ -81,7 +81,7 @@ class MeetingService : Service() {
         // and survives this service being killed.
         StreamService.stop(this)
         // stopService is asynchronous, so wait for the capture thread to release the
-        // mic (#1472); bounded, and on a timeout try anyway (see MicHandover).
+        // mic; bounded, and on a timeout try anyway (see MicHandover).
         val handedOver = MicHandover.awaitRelease(MicHandover.HANDOVER_MS)
 
         val start = Instant.now()

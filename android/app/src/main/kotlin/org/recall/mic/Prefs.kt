@@ -28,7 +28,7 @@ object Prefs {
     // bare host.
     const val DEFAULT_CONTROL_HOST = "https://recall.xinutec.org"
 
-    // The previous default (#1799), stored by installs that saved the settings; read
+    // The previous default, stored by installs that saved the settings; read
     // as unset.
     private const val OLD_DEFAULT_CONTROL_HOST = "10.100.0.2"
 

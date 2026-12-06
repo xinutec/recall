@@ -1,5 +1,5 @@
 //! HTTP for tests over a bare socket, one request per connection. Not ureq: it
-//! pools a socket the server closed and panics on the next call (#1480).
+//! pools a socket the server closed and panics on the next call.
 
 use std::fmt::Write as _;
 use std::io::{Read, Write};

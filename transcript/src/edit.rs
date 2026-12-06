@@ -1,6 +1,6 @@
 use crate::{ClipId, Instant, SourceId, Span};
 
-/// What a person did: the one kind of data nothing can re-derive (#1911). The
+/// What a person did: the one kind of data nothing can re-derive. The
 /// log is append-only: a later act wins its span, and taking one back is an act
 /// of its own ([`Act::Retract`]).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]

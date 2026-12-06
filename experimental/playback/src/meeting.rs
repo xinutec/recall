@@ -1,4 +1,4 @@
-//! A meeting transcript scored against a hand-made word reference (#1470),
+//! A meeting transcript scored against a hand-made word reference,
 //! with every dropped word placed: in time no line covers, or inside a line.
 //!
 //! The reference is the AMI Meeting Corpus's word layer (`words/<meeting>.<speaker>.words.xml`).

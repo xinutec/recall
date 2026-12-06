@@ -2,7 +2,7 @@
 //! level scanner uses? Prints the longest exact-zero and near-zero run at native
 //! rate and at 16 kHz.
 //!
-//! Exact zeros do not survive lossy coding; near-zero runs do (#1526).
+//! Exact zeros do not survive lossy coding; near-zero runs do.
 
 use audiocore::decode;
 use clap::Parser;

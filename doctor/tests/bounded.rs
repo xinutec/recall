@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 /// Why a child that should have answered did not: how long, what state the
 /// kernel has it in, and which processes hold the far end of this test
 /// process's pipes. A read end only reaches EOF once every copy of the write
-/// end is closed, and these tests fail waiting out the whole bound (#1480).
+/// end is closed, and these tests fail waiting out the whole bound.
 fn stuck(answer: &doctor::bounded::Answer) -> String {
     let lsof = |args: &[&str]| {
         std::process::Command::new("lsof")
@@ -90,7 +90,7 @@ fn a_child_that_fills_stderr_does_not_deadlock_the_reader() {
 fn the_child_starts_off_the_callers_working_directory() {
     let (program, args) = sh("pwd");
     let answer = run(&program, &args, Duration::from_secs(10), &[]).unwrap();
-    // It timed out once, at load 11 in the nix sandbox (#1480); this says
+    // It timed out once, at load 11 in the nix sandbox; this says
     // enough to tell a slow `sh` from a wedged one.
     assert_eq!(
         answer.stdout.as_deref(),

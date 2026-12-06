@@ -49,7 +49,7 @@ final class RecallController: ObservableObject {
         Task {
             guard await AudioCapture.requestPermission() else { return }
             // The intent, whatever the engine answers: storing the outcome once let
-            // one failed open disable auto-start and the beat for good (#887).
+            // one failed open disable auto-start and the beat for good.
             Prefs.enabled = true
             let ok = client.start()  // false if the mic couldn't be opened
             state.running = ok
@@ -67,14 +67,14 @@ final class RecallController: ObservableObject {
         client.stop()
     }
 
-    // MARK: liveness (#837)
+    // MARK: liveness
 
     /// The beat loop, from launch, never cancelled: unlike the polls it runs in the
     /// background too, since the backgrounded app is what it reports on.
     private func startBeating() {
         guard beatLoop == nil else { return }
         beatLoop = Task { [weak self] in
-            // Consecutive failures, which shorten the next wait (#886).
+            // Consecutive failures, which shorten the next wait.
             var failures = 0
             while !Task.isCancelled {
                 let outcome = await self?.beatNow() ?? .skipped

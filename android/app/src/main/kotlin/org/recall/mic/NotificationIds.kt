@@ -2,7 +2,7 @@ package org.recall.mic
 
 /**
  * Every notification id the app posts, together, so two cannot share one: three once
- * shared id 2, each silently replacing the others (#1201).
+ * shared id 2, each silently replacing the others.
  */
 object NotificationIds {
     /** [StreamService]'s ongoing capture notification. */

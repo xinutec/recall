@@ -3,7 +3,7 @@
 
 /// Measured speech under which a minute counts as near-silent, in seconds. The
 /// speech pass's floor is one 0.256 s blip; in minutes under a second the
-/// commonest lines were "Thank you." and video sign-offs (#1461).
+/// commonest lines were "Thank you." and video sign-offs.
 pub const NEAR_SILENT_S: f64 = 1.0;
 
 /// What Whisper writes over silence: thanks in several languages, "you", "bye",

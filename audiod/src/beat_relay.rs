@@ -4,8 +4,9 @@
 //! the VPN: a phone at home with its tunnel off would read dead. This relay
 //! lets the beat take the LAN too.
 //!
-//! Not the ingest port and not gated on the pause: the ingest listener closes
-//! while paused, exactly when the heartbeat is the only signal. It forwards
+//! Not the ingest port and not gated on the recording window: the ingest
+//! listener closes while no window is open, exactly when the heartbeat is the
+//! only signal. It forwards
 //! and stores nothing, so Isis stays the one record.
 //!
 //! Hand-written HTTP: one route is not worth axum and tokio in the capture

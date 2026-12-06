@@ -1,4 +1,4 @@
-//! Score a diarization against who was played (#1711).
+//! Score a diarization against who was played.
 //!
 //! The diarizer labels speakers per clip, so its labels mean nothing across
 //! clips: each clip's labels are matched to the readers by overlap, inside

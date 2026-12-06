@@ -1,12 +1,12 @@
 # playback: known speech, scored per microphone
 
-An experiment (#1388): play public test-set speech through the house's
+An experiment: play public test-set speech through the house's
 loudspeakers while capture runs, then score each microphone's transcript
 against the text played. Never deployed. It does not touch capture: resume it
 before `play` and pause it after.
 
 `playback meeting` is separate: it scores a meeting transcript against an AMI
-word reference and places every dropped word (#1470; `--help`).
+word reference and places every dropped word (`--help`).
 
 ## Run it
 

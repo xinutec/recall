@@ -5,7 +5,7 @@ import { Injectable, signal } from '@angular/core';
 @Injectable({ providedIn: 'root' })
 export class Player {
   readonly playing = signal<string | null>(null);
-  /** Denoise server-side before playing (#1522); costs a few seconds per clip. */
+  /** Denoise server-side before playing; costs a few seconds per clip. */
   readonly enhance = signal(false);
 
   private readonly audio = new Audio();
