@@ -34,7 +34,6 @@
       "urls": ["/api/sessions", "/api/tags", "/api/conversations", "/api/speakers"],
       "cacheConfig": {
         "strategy": "freshness",
-        "timeout": "8s",
         "maxAge": "30d",
         "maxSize": 300
       }
