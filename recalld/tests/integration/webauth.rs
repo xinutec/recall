@@ -653,6 +653,12 @@ async fn login_redirects_to_nextcloud_and_the_cookie_it_later_sets_is_httponly()
     // recall is https-only behind the front door (#1799), so the cookie is
     // Secure, and logout shares login's attributes.
     assert!(cookie.contains("Secure"), "{cookie}");
+    // What the app kept to read offline goes with the session.
+    let cleared = resp
+        .headers()
+        .get("clear-site-data")
+        .map(|v| v.to_str().unwrap());
+    assert_eq!(cleared, Some(r#""cache", "storage""#));
 }
 
 /// `/api/me` is the SPA's login probe; its shape is what the app reads.

@@ -733,10 +733,18 @@ pub fn routes(st: GateState) -> Router {
             "/logout",
             post(|| async {
                 (
-                    [(
-                        header::SET_COOKIE,
-                        format!("{COOKIE_NAME}=; Max-Age=0; {COOKIE_ATTRS}"),
-                    )],
+                    [
+                        (
+                            header::SET_COOKIE,
+                            format!("{COOKIE_NAME}=; Max-Age=0; {COOKIE_ATTRS}"),
+                        ),
+                        // The transcripts the app kept to read offline, and its
+                        // service worker, leave with the session.
+                        (
+                            header::HeaderName::from_static("clear-site-data"),
+                            r#""cache", "storage""#.to_owned(),
+                        ),
+                    ],
                     Redirect("/".to_owned()),
                 )
                     .into_response()

@@ -11,7 +11,26 @@ import harness from './e2e/harness.mjs';
  * `npm run ui-check` builds first. Every /api call is mocked.
  *
  * The harness blocks the service worker, since `page.route` cannot see
- * requests that pass through one (#1625). So nothing here checks that a real
- * worker serves the shell offline.
+ * requests that pass through one; the offline specs run in a project
+ * of their own that allows it.
  */
-export default defineConfig(phoneConfig(harness, devices));
+const base = phoneConfig(harness, devices);
+const [phone] = base.projects ?? [];
+
+/** The specs that exist to test the service worker. */
+const OFFLINE = /offline.*\.spec\.ts$/;
+
+export default defineConfig({
+  ...base,
+  projects: [
+    { ...phone, testIgnore: OFFLINE },
+    // They mock nothing in the page and test the worker itself, so they run
+    // with it allowed, against the static server's own API answers.
+    {
+      ...phone,
+      name: 'offline',
+      testMatch: OFFLINE,
+      use: { ...phone.use, serviceWorkers: 'allow' },
+    },
+  ],
+});

@@ -16,13 +16,7 @@
       "name": "app",
       "installMode": "prefetch",
       "resources": {
-        "files": [
-          "/favicon.ico",
-          "/index.html",
-          "/manifest.webmanifest",
-          "/*.css",
-          "/*.js"
-        ]
+        "files": ["/favicon.ico", "/index.html", "/manifest.webmanifest", "/*.css", "/*.js"]
       }
     },
     {
@@ -30,10 +24,28 @@
       "installMode": "lazy",
       "updateMode": "prefetch",
       "resources": {
-        "files": [
-          "/media/**",
-          "/*.(svg|png|jpg|jpeg|webp|gif|otf|ttf|woff|woff2)"
-        ]
+        "files": ["/media/**", "/*.(svg|png|jpg|jpeg|webp|gif|otf|ttf|woff|woff2)"]
+      }
+    }
+  ],
+  "dataGroups": [
+    {
+      "name": "text",
+      "urls": ["/api/sessions", "/api/tags", "/api/conversations", "/api/speakers"],
+      "cacheConfig": {
+        "strategy": "freshness",
+        "timeout": "8s",
+        "maxAge": "30d",
+        "maxSize": 300
+      }
+    },
+    {
+      "name": "audio",
+      "urls": ["/api/audio/**", "/api/audio-span"],
+      "cacheConfig": {
+        "strategy": "performance",
+        "maxAge": "2d",
+        "maxSize": 40
       }
     }
   ]
