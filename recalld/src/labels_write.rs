@@ -689,7 +689,6 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 /// Run a write against both planes off the async runtime.
-#[expect(clippy::result_large_err, reason = "the Err is the HTTP response")]
 async fn write<T: Send + 'static>(
     st: &reads::State,
     what: &'static str,

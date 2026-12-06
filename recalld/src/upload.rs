@@ -349,7 +349,6 @@ struct Form {
     tags: Vec<String>,
 }
 
-#[expect(clippy::result_large_err, reason = "the Err is the HTTP response")]
 async fn read_form(mut parts: Multipart) -> Result<Form, Response> {
     let (mut filename, mut bytes, mut title, mut start, mut language) =
         (None, None, String::new(), String::new(), String::new());

@@ -416,7 +416,6 @@ pub fn own_sources(
 ///
 /// # Errors
 /// The response to send instead: 404, or 500 if a database refused.
-#[expect(clippy::result_large_err, reason = "the Err is the HTTP response")]
 pub async fn check(
     root: &Path,
     viewer: Option<&crate::webauth::Viewer>,

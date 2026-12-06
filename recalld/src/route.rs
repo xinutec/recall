@@ -59,7 +59,6 @@ pub fn faulted(what: &str, err: &dyn std::fmt::Display) -> Response {
 
 /// Run a blocking database closure; a failed query or a panic is a 500.
 /// `what` names the route in the log.
-#[expect(clippy::result_large_err, reason = "the Err is the HTTP response")]
 pub async fn blocking<T, F>(what: &'static str, f: F) -> Result<T, Response>
 where
     F: FnOnce() -> rusqlite::Result<T> + Send + 'static,

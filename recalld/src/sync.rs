@@ -32,7 +32,6 @@ pub fn bearer(header: Option<&str>) -> Option<&str> {
 }
 
 /// The sync token on `headers`, checked, or the answer to give.
-#[expect(clippy::result_large_err, reason = "the Err is the HTTP response")]
 fn authorised(gate: &Gate, headers: &axum::http::HeaderMap) -> Result<(), Response> {
     let presented = headers
         .get(axum::http::header::AUTHORIZATION)
