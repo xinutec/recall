@@ -24,45 +24,48 @@
         <button matButton (click)="undoExclude(block.line)">Undo</button>
       </div>
     } @else {
-    @let run = block.run;
-    <div class="run" [class.named]="run.confirmed" [style.--c]="colourFor(run.speaker)">
-      <div class="who">
-        <button
-          matIconButton
-          class="play"
-          [class.on]="player.playing() === 'run:' + run.key"
-          (click)="togglePlay(run)"
-          [attr.aria-label]="player.playing() === 'run:' + run.key ? 'pause' : 'hear this speaker'"
-        >
-          <mat-icon>{{ player.playing() === 'run:' + run.key ? 'pause' : 'play_arrow' }}</mat-icon>
-        </button>
-        <span class="clock">{{ clock(run.start) }}</span>
-        <span class="name">{{ run.speaker }}</span>
-        @if (run.guess !== null) {
-          <span class="conf" title="An automatic guess, this likely">{{ pct(run.guess) }}</span>
-        }
-      </div>
-      <p class="body">
-        @for (t of run.turns; track t.id) {
-          <span
-            class="t"
-            role="button"
-            tabindex="0"
-            [attr.data-id]="t.id"
-            [class.sel]="selected() === t.id || focus() === t.id"
-            [class.provisional]="provisional(t)"
-            [class.gone]="t.hidden"
-            [class.disputed]="disputed(t)"
-            [class.stretch]="inStretch(t)"
-            [attr.title]="disputed(t) ? 'The mics disagree on who said this' : null"
-            (click)="openLine(t)"
-            (keydown.enter)="openLine(t)"
-            >{{ t.text }} </span
+      @let run = block.run;
+      <div class="run" [class.named]="run.confirmed" [style.--c]="colourFor(run.speaker)">
+        <div class="who">
+          <button
+            matIconButton
+            class="play"
+            [class.on]="player.playing() === 'run:' + run.key"
+            (click)="togglePlay(run)"
+            [attr.aria-label]="
+              player.playing() === 'run:' + run.key ? 'pause' : 'hear this speaker'
+            "
           >
-        }
-      </p>
-    </div>
+            <mat-icon>{{
+              player.playing() === 'run:' + run.key ? 'pause' : 'play_arrow'
+            }}</mat-icon>
+          </button>
+          <span class="clock">{{ clock(run.start) }}</span>
+          <span class="name">{{ run.speaker }}</span>
+          @if (run.guess !== null) {
+            <span class="conf" title="An automatic guess, this likely">{{ pct(run.guess) }}</span>
+          }
+        </div>
+        <p class="body">
+          @for (t of run.turns; track t.id) {
+            <span
+              class="t"
+              role="button"
+              tabindex="0"
+              [attr.data-id]="t.id"
+              [class.sel]="selected() === t.id || focus() === t.id"
+              [class.provisional]="provisional(t)"
+              [class.gone]="t.hidden"
+              [class.disputed]="disputed(t)"
+              [class.stretch]="inStretch(t)"
+              [attr.title]="disputed(t) ? 'The mics disagree on who said this' : null"
+              (click)="openLine(t)"
+              (keydown.enter)="openLine(t)"
+              >{{ t.text }}
+            </span>
+          }
+        </p>
+      </div>
     }
   }
 </div>
-
