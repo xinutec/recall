@@ -1,6 +1,7 @@
 import { expect, test, type Route } from '@playwright/test';
 
 import type { ConversationPage, SpeakerNames, Transcript } from '../src/app/models';
+import { captureOff } from './capture-mock';
 
 // Hermetic: every /api call is mocked — no real data, no backend.
 
@@ -57,7 +58,9 @@ test('the bubble play button requests the full joined span (Pixel 9)', async ({ 
   await page.route('**/api/**', (route: Route) => {
     const url = route.request().url();
     if (url.includes('/api/conversations')) return route.fulfill({ json: conversationPage });
-    if (url.includes('/api/speakers')) return route.fulfill({ json: { names: ['Oskar'] } satisfies SpeakerNames });
+    if (url.includes('/api/speakers'))
+      return route.fulfill({ json: { names: ['Oskar'] } satisfies SpeakerNames });
+    if (url.includes('/api/capture')) return route.fulfill({ json: captureOff });
     return route.fulfill({ status: 204, body: '' });
   });
   // Registered after the catch-all, so it wins for the span request.

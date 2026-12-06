@@ -34,7 +34,12 @@ function turn(o: Partial<Transcript>): Transcript {
 }
 
 const said = (id: number, speaker: string | null, o: Partial<Transcript> = {}): Transcript =>
-  turn({ id, speaker: speaker ? { kind: 'named', name: speaker } : null, audioUrl: `/api/audio/${id}`, ...o });
+  turn({
+    id,
+    speaker: speaker ? { kind: 'named', name: speaker } : null,
+    audioUrl: `/api/audio/${id}`,
+    ...o,
+  });
 
 const line = (primary: Transcript, alternates: Transcript[] = []): Moment => ({
   start: primary.start,
@@ -162,6 +167,16 @@ describe('Turns', () => {
     expect(changed).toHaveBeenCalled();
   });
 
+  it('a kept copy opens no sheet: its lines may have been rendered again since', async () => {
+    const { fixture, c, sheet } = await setup(lines(said(1, 'P')));
+    fixture.componentRef.setInput('readOnly', true);
+
+    c.openLine(c.turns()[0]);
+
+    expect(sheet.open).not.toHaveBeenCalled();
+    expect(c.selected()).toBeNull();
+  });
+
   it('closing the sheet without a write refreshes nothing', async () => {
     const { c, changed, closed } = await setup(lines(said(1, 'P')));
     c.openLine(c.turns()[0]);
@@ -224,14 +239,23 @@ describe('Turns', () => {
 
   it('does not flag a machine guess that differs from a person’s name', async () => {
     const named = said(1, 'P', { source: 'usb' });
-    const guessed = said(2, null, { source: 'phone', speaker: { kind: 'guessed', name: 'D', score: 0.5 } });
+    const guessed = said(2, null, {
+      source: 'phone',
+      speaker: { kind: 'guessed', name: 'D', score: 0.5 },
+    });
     const { c } = await setup([line(named, [guessed])]);
     expect(c.disputed(named)).toBe(false);
   });
 
   it('flags only a disagreement with a confirmed name', async () => {
-    const usb = said(1, null, { source: 'usb', speaker: { kind: 'guessed', name: 'P', score: 0.5 } });
-    const phone = said(2, null, { source: 'phone', speaker: { kind: 'guessed', name: 'D', score: 0.5 } });
+    const usb = said(1, null, {
+      source: 'usb',
+      speaker: { kind: 'guessed', name: 'P', score: 0.5 },
+    });
+    const phone = said(2, null, {
+      source: 'phone',
+      speaker: { kind: 'guessed', name: 'D', score: 0.5 },
+    });
     const { c } = await setup([line(usb, [phone])]);
     // Two guesses that differ are two guesses, not a finding.
     expect(c.disputed(usb)).toBe(false);

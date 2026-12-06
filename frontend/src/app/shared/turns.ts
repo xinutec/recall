@@ -133,6 +133,9 @@ export class Turns implements OnDestroy {
   readonly focus = input<number | null>(null);
   /** Cluster to "Voice N", for a session's unnamed voices. */
   readonly voiceNames = input<ReadonlyMap<string, string>>(new Map());
+  /** A kept copy showing while the fresh one loads: its lines may have been
+   * rendered again since, so nothing is changed through them. */
+  readonly readOnly = input(false);
   /** A write landed; the parent refetches. */
   readonly changed = output();
 
@@ -193,10 +196,7 @@ export class Turns implements OnDestroy {
    * else. A machine guess that differs from a person's name is not a finding:
    * the person's name is the answer. */
   protected disputed(t: Transcript): boolean {
-    return (
-      !!named(t) &&
-      this.alternates(t).some((a) => !!named(a) && named(a) !== named(t))
-    );
+    return !!named(t) && this.alternates(t).some((a) => !!named(a) && named(a) !== named(t));
   }
 
   /** No speaker separation yet: shown grey, still editable. */
@@ -273,6 +273,7 @@ export class Turns implements OnDestroy {
   }
 
   protected undoExclude(line: Transcript): void {
+    if (this.readOnly()) return;
     this.api.undoExclude(line.id).subscribe({
       next: () => this.changed.emit(),
       error: () => failed(this.snack, 'Could not undo'),
@@ -285,6 +286,12 @@ export class Turns implements OnDestroy {
   protected readonly selected = signal<number | null>(null);
 
   protected openLine(t: Transcript): void {
+    if (this.readOnly()) {
+      this.snack.open('Still loading the newest copy — try again in a moment', undefined, {
+        duration: 3000,
+      });
+      return;
+    }
     if (this.excluding()) {
       this.pickEnd(t);
       return;

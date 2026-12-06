@@ -1,6 +1,13 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 
-import type { CaptureState, ConversationPage, CorrectResult, Ok, Transcript } from '../src/app/models';
+import type {
+  CaptureState,
+  ConversationPage,
+  CorrectResult,
+  Ok,
+  Transcript,
+} from '../src/app/models';
+import { captureOff } from './capture-mock';
 
 // Hermetic: every /api call is mocked here, so the e2e touches no real data.
 
@@ -91,6 +98,7 @@ async function mockApi(page: Page): Promise<unknown[]> {
       posted.push(url.endsWith('/undo') ? { undo: body } : { noSpeech: body });
       return route.fulfill({ json: { ok: true } satisfies Ok });
     }
+    if (route.request().url().includes('/api/capture')) return route.fulfill({ json: captureOff });
     return route.fulfill({ status: 204, body: '' });
   });
   return posted;

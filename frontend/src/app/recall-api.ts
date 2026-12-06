@@ -25,6 +25,15 @@ import {
 
 /** The writes, and the reads a component pages through itself. Reactive reads
  * use `httpResource` in the component that owns the query. */
+/** What [RecallApi.conversations] asks for, and so the key its last copy is
+ * kept under. */
+export function conversationsUrl(limit: number, before?: string, after?: string): string {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (before) params.set('before', before);
+  if (after) params.set('after', after);
+  return `/api/conversations?${params.toString()}`;
+}
+
 @Injectable({ providedIn: 'root' })
 export class RecallApi {
   private readonly http = inject(HttpClient);
@@ -58,14 +67,7 @@ export class RecallApi {
   /** Turns grouped into conversations at silences. Page back with `before`
    * (oldest start seen), forward with `after` (newest end seen). */
   conversations(limit: number, before?: string, after?: string): Observable<ConversationPage> {
-    const params = new URLSearchParams({ limit: String(limit) });
-    if (before) {
-      params.set('before', before);
-    }
-    if (after) {
-      params.set('after', after);
-    }
-    return this.http.get<ConversationPage>(`/api/conversations?${params.toString()}`);
+    return this.http.get<ConversationPage>(conversationsUrl(limit, before, after));
   }
 
   correct(

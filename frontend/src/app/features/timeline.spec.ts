@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { vi } from 'vitest';
 
 import { Timeline } from './timeline';
@@ -315,5 +315,32 @@ describe('Timeline', () => {
     const { c } = setup();
     expect(c.range(conv(at('09:00'), at('09:05')))).toContain('–');
     expect(c.range(conv(at('09:00'), at('09:00')))).not.toContain('–');
+  });
+
+  it('an empty screen shows the last kept copy, read only, until the fresh one is in', async () => {
+    Object.assign(globalThis, {
+      caches: {
+        match: (url: string) =>
+          Promise.resolve(
+            new URL(url).search === '?limit=200'
+              ? Response.json(page([conv(at('09:00'))]))
+              : undefined,
+          ),
+      },
+    });
+    const fresh = new Subject<ConversationPage>();
+    const { c } = setup({ conversations: vi.fn(() => fresh) });
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(c.days().length).toBe(1);
+    expect(c.stale()).toBe(true);
+    expect(c.loading()).toBe(true);
+
+    fresh.next(page([conv(at('09:00')), conv(at('10:00'))]));
+    fresh.complete();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(c.stale()).toBe(false);
+    expect(c.days()[0].conversations.length).toBe(2);
+    Reflect.deleteProperty(globalThis, 'caches');
   });
 });

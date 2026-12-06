@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 
 import type { AssignResult, ConversationPage, SpeakerNames, Transcript } from '../src/app/models';
+import { captureOff } from './capture-mock';
 
 // Hermetic: every /api call is mocked — no real data, no backend.
 
@@ -63,6 +64,7 @@ async function mockApi(page: Page): Promise<() => unknown> {
     if (url.includes('/api/speakers')) {
       return route.fulfill({ json: { names: ['Oskar', 'Dr. Lee'] } satisfies SpeakerNames });
     }
+    if (url.includes('/api/capture')) return route.fulfill({ json: captureOff });
     return route.fulfill({ status: 204, body: '' });
   });
   // Registered after the catch-all, so it wins for the assign POST.

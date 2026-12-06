@@ -33,9 +33,13 @@
             <button
               matIconButton
               (click)="toggleSample(v)"
-              [attr.aria-label]="player.playing() === 'voice:' + v.cluster ? 'pause' : 'hear this voice'"
+              [attr.aria-label]="
+                player.playing() === 'voice:' + v.cluster ? 'pause' : 'hear this voice'
+              "
             >
-              <mat-icon>{{ player.playing() === 'voice:' + v.cluster ? 'pause' : 'volume_up' }}</mat-icon>
+              <mat-icon>{{
+                player.playing() === 'voice:' + v.cluster ? 'pause' : 'volume_up'
+              }}</mat-icon>
             </button>
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <input
@@ -43,6 +47,7 @@
                 #field
                 #trig="matAutocompleteTrigger"
                 [matAutocomplete]="names"
+                [disabled]="data.stale()"
                 [value]="v.name ?? ''"
                 [placeholder]="voiceNames().get(v.cluster) ?? 'who?'"
                 [attr.aria-label]="'Name for ' + (voiceNames().get(v.cluster) ?? 'this voice')"
@@ -78,6 +83,7 @@
       [moments]="moments()"
       [roster]="knownNames()"
       [voiceNames]="voiceNames()"
+      [readOnly]="data.stale()"
       (changed)="reload()"
     />
   }

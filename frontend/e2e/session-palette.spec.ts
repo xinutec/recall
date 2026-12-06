@@ -1,10 +1,16 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { expectBackClosesOverlay, expectUpInTheBar } from '@xinutec/ui-harness';
 
-import type { CaptureState, ConversationPage, Ok, SpeakerNames, Transcript } from '../src/app/models';
+import type {
+  CaptureState,
+  ConversationPage,
+  Ok,
+  SpeakerNames,
+  Transcript,
+} from '../src/app/models';
+import { captureOff } from './capture-mock';
 
 // Hermetic: every /api call is mocked here, so the e2e touches no real data.
-
 
 function turn(id: number, speaker: string, cluster: string, text: string): Transcript {
   return {
@@ -71,6 +77,7 @@ async function mockApi(page: Page, turns: Transcript[]): Promise<void> {
     }
     if (url.includes('/api/capture')) return route.fulfill({ json: CAPTURE });
     if (url.includes('/api/no-speech')) return route.fulfill({ json: { ok: true } satisfies Ok });
+    if (url.includes('/api/capture')) return route.fulfill({ json: captureOff });
     return route.fulfill({ status: 204, body: '' });
   });
 }
@@ -191,9 +198,11 @@ test('a hidden line shows on request and "Someone spoke" takes it back (Pixel 9)
       const asked = new URL(url).searchParams.get('hidden') === 'true';
       return route.fulfill({ json: makePage(asked ? [...SHORT, hidden] : SHORT) });
     }
-    if (url.includes('/api/speakers')) return route.fulfill({ json: { names: [] } satisfies SpeakerNames });
+    if (url.includes('/api/speakers'))
+      return route.fulfill({ json: { names: [] } satisfies SpeakerNames });
     if (url.includes('/api/capture')) return route.fulfill({ json: CAPTURE });
     if (url.includes('/api/no-speech')) return route.fulfill({ json: { ok: true } satisfies Ok });
+    if (url.includes('/api/capture')) return route.fulfill({ json: captureOff });
     return route.fulfill({ status: 204, body: '' });
   });
   const undone: unknown[] = [];

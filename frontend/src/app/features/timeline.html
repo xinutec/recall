@@ -67,7 +67,9 @@
               <span class="who unknown">nobody named yet</span>
             }
           </span>
-          <span class="count">{{ conv.turnCount }} {{ conv.turnCount === 1 ? 'turn' : 'turns' }}</span>
+          <span class="count"
+            >{{ conv.turnCount }} {{ conv.turnCount === 1 ? 'turn' : 'turns' }}</span
+          >
           @if (!isExpanded(conv)) {
             <span class="preview">{{ conv.preview }}</span>
           }
@@ -79,6 +81,7 @@
             [moments]="conv.moments"
             [roster]="speakers()"
             [focus]="focus()"
+            [readOnly]="stale()"
             (changed)="refresh()"
           />
         }

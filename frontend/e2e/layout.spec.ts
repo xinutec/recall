@@ -23,6 +23,7 @@ import type {
   TranscriptList,
   VocabularyList,
 } from '../src/app/models';
+import { captureOff } from './capture-mock';
 
 // Every /api call is mocked, with enough content (several speakers, long
 // turns) to stress a phone column.
@@ -98,6 +99,7 @@ test.beforeEach(async ({ page }) => {
     if (url.includes('/api/conversations')) return route.fulfill({ json: conversationPage });
     if (url.includes('/api/speakers'))
       return route.fulfill({ json: { names: ['Oskar', 'Alex'] } satisfies SpeakerNames });
+    if (url.includes('/api/capture')) return route.fulfill({ json: captureOff });
     return route.fulfill({ status: 204, body: '' });
   });
 });
@@ -251,17 +253,7 @@ const screenMocks: Record<
   '/api/sessions': sessionsList,
   '/api/tags': tagList,
   '/api/vocabulary': { items: [{ id: 1, term: 'vorasidenib' }] } satisfies VocabularyList,
-  '/api/capture': {
-    running: false,
-    until: null,
-    held: false,
-    desiredRunning: false,
-    desiredUntil: null,
-    desiredHeld: false,
-    settled: true,
-    micReachable: true,
-    stateToken: 'x',
-  } satisfies CaptureState,
+  '/api/capture': captureOff,
 };
 
 /**

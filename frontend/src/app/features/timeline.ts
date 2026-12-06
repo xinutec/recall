@@ -18,8 +18,9 @@ import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 
-import { Conversation } from '../models';
-import { RecallApi } from '../recall-api';
+import { Conversation, ConversationPage } from '../models';
+import { RecallApi, conversationsUrl } from '../recall-api';
+import { lastCopy } from '../shared/kept';
 import { Player } from '../shared/player';
 import { Speakers } from '../shared/speakers';
 import { Turns } from '../shared/turns';
@@ -81,6 +82,8 @@ export class Timeline {
   private readonly convos = signal<readonly Conversation[]>([]);
   protected readonly loading = signal(false);
   protected readonly failed = signal(false);
+  /** The last kept copy is showing while the fresh one loads: read only. */
+  protected readonly stale = signal(false);
   protected readonly hasOlder = signal(false);
   /** Only a past window (a `before` link) has newer history to load. */
   protected readonly hasNewer = signal(false);
@@ -134,19 +137,35 @@ export class Timeline {
   private async restore(cursor: string, keep = false): Promise<void> {
     this.loading.set(true);
     this.failed.set(false);
+    let answered = false;
+    // An empty screen shows the last kept copy until the fresh one is in.
+    if (!this.convos().length) {
+      void lastCopy<ConversationPage>(conversationsUrl(PAGE, cursor || undefined)).then((copy) => {
+        if (answered || !copy) return;
+        this.show(copy, cursor, keep);
+        this.stale.set(true);
+      });
+    }
     try {
       const page = await firstValueFrom(this.api.conversations(PAGE, cursor || undefined));
-      this.convos.set(page.items);
-      this.hasOlder.set(page.hasMore);
-      this.hasNewer.set(!!cursor);
-      const newest = page.items.at(-1);
-      if (!keep) {
-        this.expanded.set(!cursor && newest ? new Set([this.key(newest)]) : new Set());
-      }
+      answered = true;
+      this.stale.set(false);
+      this.show(page, cursor, keep);
     } catch {
+      answered = true;
       this.failed.set(true);
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  private show(page: ConversationPage, cursor: string, keep: boolean): void {
+    this.convos.set(page.items);
+    this.hasOlder.set(page.hasMore);
+    this.hasNewer.set(!!cursor);
+    const newest = page.items.at(-1);
+    if (!keep) {
+      this.expanded.set(!cursor && newest ? new Set([this.key(newest)]) : new Set());
     }
   }
 

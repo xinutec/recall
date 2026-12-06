@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { HttpErrorResponse, httpResource } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatChipsModule } from '@angular/material/chips';
@@ -14,7 +14,7 @@ import { Tag, TagList } from '../models';
 import { RecallApi } from '../recall-api';
 import { failed } from '../shared/notice';
 import { PALETTE, anotherColor, parseColor, tagStyle } from '../shared/tag-colors';
-import { settled } from '../shared/settled';
+import { kept } from '../shared/kept';
 
 /** What the form edits: a new tag (`id` null) or an existing one. */
 interface Draft {
@@ -45,8 +45,8 @@ export class Tags {
   private readonly api = inject(RecallApi);
   private readonly snack = inject(MatSnackBar);
 
-  protected readonly data = httpResource<TagList>(() => '/api/tags');
-  protected readonly items = computed(() => settled(this.data)?.items ?? []);
+  protected readonly data = kept<TagList>(() => '/api/tags');
+  protected readonly items = computed(() => this.data.value()?.items ?? []);
   protected readonly palette = PALETTE;
   protected readonly tagStyle = tagStyle;
 

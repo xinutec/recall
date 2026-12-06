@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { HttpErrorResponse, httpResource } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatDividerModule } from '@angular/material/divider';
@@ -18,7 +18,7 @@ import { RecallApi } from '../recall-api';
 import { dayLabel, timeOfDay } from '../format';
 import { failed } from '../shared/notice';
 import { tagStyle } from '../shared/tag-colors';
-import { settled } from '../shared/settled';
+import { kept } from '../shared/kept';
 
 /** The languages a session can be pinned to; '' leaves it to the model. */
 export const LANGUAGES: readonly { code: string; label: string }[] = [
@@ -66,13 +66,13 @@ export class Sessions {
   private readonly router = inject(Router);
   private readonly snack = inject(MatSnackBar);
 
-  protected readonly data = httpResource<SessionList>(() => '/api/sessions');
-  protected readonly items = computed(() => settled(this.data)?.items ?? []);
+  protected readonly data = kept<SessionList>(() => '/api/sessions');
+  protected readonly items = computed(() => this.data.value()?.items ?? []);
   protected readonly empty = computed(() => !this.items().length && !this.data.isLoading());
 
   /** The asker's tags, for the filter and each session's menu. */
-  protected readonly catalog = httpResource<TagList>(() => '/api/tags');
-  protected readonly tags = computed(() => settled(this.catalog)?.items ?? []);
+  protected readonly catalog = kept<TagList>(() => '/api/tags');
+  protected readonly tags = computed(() => this.catalog.value()?.items ?? []);
   /** Only tags some session carries filter anything. */
   protected readonly inUse = computed(() => this.tags().filter((t) => t.sessions > 0));
   /** The filter chips picked. */
