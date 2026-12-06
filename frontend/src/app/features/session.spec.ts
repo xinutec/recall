@@ -59,7 +59,8 @@ function pageOf(turns: Transcript[]): ConversationPage {
   };
 }
 
-async function setup(turns: Transcript[] = [], known: string[] = []) {
+/** `known` null: the names request fails, as it does offline or in a hiccup. */
+async function setup(turns: Transcript[] = [], known: string[] | null = []) {
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
@@ -74,7 +75,13 @@ async function setup(turns: Transcript[] = [], known: string[] = []) {
   const ctrl = TestBed.inject(HttpTestingController);
   fixture.detectChanges(); // fire the three httpResources
   ctrl.match((r) => r.url.includes('/api/conversations')).forEach((r) => r.flush(pageOf(turns)));
-  ctrl.match((r) => r.url.includes('/api/speakers')).forEach((r) => r.flush({ names: known }));
+  ctrl
+    .match((r) => r.url.includes('/api/speakers'))
+    .forEach((r) =>
+      known === null
+        ? r.flush('down', { status: 504, statusText: 'Gateway Timeout' })
+        : r.flush({ names: known }),
+    );
   await fixture.whenStable();
   fixture.detectChanges();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the component's private state, reached in a test
@@ -149,5 +156,17 @@ describe('Session', () => {
     c.toggleSample(voice);
     fixture.destroy();
     expect(c.player.playing()).toBeNull();
+  });
+
+  it('shows the lines when the names cannot be had', async () => {
+    const { fixture, c } = await setup(
+      [turn({ id: 1, text: 'The budget stays where it is.' })],
+      null,
+    );
+
+    expect(c.knownNames()).toEqual([]);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'The budget stays where it is.',
+    );
   });
 });

@@ -25,6 +25,7 @@ import { Turns } from '../shared/turns';
 import { shortDay, timeOfDay } from '../format';
 import { failed } from '../shared/notice';
 import { undiarized } from '../shared/tier';
+import { settled } from '../shared/settled';
 
 /** A diarization voice: its cluster, the name most of its turns carry, and a
  * sample to recognise it by. */
@@ -69,10 +70,10 @@ export class Session implements OnDestroy {
     return `/api/conversations?${params.toString()}`;
   });
   private readonly speakerNames = httpResource<SpeakerNames>(() => '/api/speakers');
-  protected readonly knownNames = computed(() => this.speakerNames.value()?.names ?? []);
+  protected readonly knownNames = computed(() => settled(this.speakerNames)?.names ?? []);
 
   protected readonly moments = computed(() =>
-    (this.data.value()?.items ?? []).flatMap((c) => c.moments),
+    (settled(this.data)?.items ?? []).flatMap((c) => c.moments),
   );
   /** The visible lines: the voices and the status count only these. */
   protected readonly turns = computed(() =>

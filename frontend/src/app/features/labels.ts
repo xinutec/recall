@@ -18,6 +18,7 @@ import { RecallApi } from '../recall-api';
 import { formatClock } from '../format';
 import { PlayButton } from '../shared/play-button';
 import { failed } from '../shared/notice';
+import { settled } from '../shared/settled';
 
 /**
  * Review the labelled fragments: filter by voice, play each, reassign a wrong
@@ -53,7 +54,7 @@ export class Labels {
 
   // Proper nouns transcription is biased toward, from the next clip on.
   protected readonly vocabulary = httpResource<VocabularyList>(() => '/api/vocabulary');
-  protected readonly vocabTerms = computed(() => this.vocabulary.value()?.items ?? []);
+  protected readonly vocabTerms = computed(() => settled(this.vocabulary)?.items ?? []);
   protected readonly newTerm = signal('');
 
   protected addTerm(): void {
@@ -81,7 +82,7 @@ export class Labels {
   readonly speaker = input('', { transform: (value: string | undefined) => value ?? '' });
   /** Fetched, so real names stay out of the code. */
   private readonly roster = httpResource<SpeakerNames>(() => '/api/speakers');
-  protected readonly speakers = computed(() => this.roster.value()?.names ?? []);
+  protected readonly speakers = computed(() => settled(this.roster)?.names ?? []);
   protected readonly clock = (start: string): string => formatClock(start);
 
   protected readonly results = httpResource<LabelList>(() => {
@@ -92,8 +93,8 @@ export class Labels {
     }
     return `/api/corrections?${params.toString()}`;
   });
-  protected readonly items = computed(() => this.results.value()?.items ?? []);
-  private readonly counts = computed(() => this.results.value()?.bySpeaker ?? {});
+  protected readonly items = computed(() => settled(this.results)?.items ?? []);
+  private readonly counts = computed(() => settled(this.results)?.bySpeaker ?? {});
   protected readonly speakerCount = (name: string): number => this.counts()[name] ?? 0;
 
   // Off: the exact cut, to check its edges. On: with the audio around it, to

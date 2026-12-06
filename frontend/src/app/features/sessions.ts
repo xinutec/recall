@@ -18,6 +18,7 @@ import { RecallApi } from '../recall-api';
 import { dayLabel, timeOfDay } from '../format';
 import { failed } from '../shared/notice';
 import { tagStyle } from '../shared/tag-colors';
+import { settled } from '../shared/settled';
 
 /** The languages a session can be pinned to; '' leaves it to the model. */
 export const LANGUAGES: readonly { code: string; label: string }[] = [
@@ -66,12 +67,12 @@ export class Sessions {
   private readonly snack = inject(MatSnackBar);
 
   protected readonly data = httpResource<SessionList>(() => '/api/sessions');
-  protected readonly items = computed(() => this.data.value()?.items ?? []);
+  protected readonly items = computed(() => settled(this.data)?.items ?? []);
   protected readonly empty = computed(() => !this.items().length && !this.data.isLoading());
 
   /** The asker's tags, for the filter and each session's menu. */
   protected readonly catalog = httpResource<TagList>(() => '/api/tags');
-  protected readonly tags = computed(() => this.catalog.value()?.items ?? []);
+  protected readonly tags = computed(() => settled(this.catalog)?.items ?? []);
   /** Only tags some session carries filter anything. */
   protected readonly inUse = computed(() => this.tags().filter((t) => t.sessions > 0));
   /** The filter chips picked. */

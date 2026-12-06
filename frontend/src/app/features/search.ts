@@ -16,6 +16,7 @@ import { MatIconModule } from '@angular/material/icon';
 
 import { TranscriptList } from '../models';
 import { TranscriptCard } from '../shared/transcript-card';
+import { settled } from '../shared/settled';
 
 const SEARCH_DEBOUNCE_MS = 200;
 
@@ -75,5 +76,5 @@ export class Search {
     return `/api/search?${params.toString()}`;
   });
 
-  protected readonly items = computed(() => this.results.value()?.items ?? []);
+  protected readonly items = computed(() => settled(this.results)?.items ?? []);
 }
