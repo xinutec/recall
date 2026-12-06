@@ -23,7 +23,7 @@ the Python the runners drive (the model shims) and the ASR check.
 
 ```sh
 nix develop                               # rust, python, node, ffmpeg, sox
-nix run ../dev-lint#gate -- . gate.json   # the full gate; a commit runs it
+nix run "git+file:../dev-lint?ref=HEAD#gate" -- . gate.json   # the full gate; a commit runs it
 ```
 
 `.venv` is a store symlink (`nix build .#dev-env --out-link .venv`, from

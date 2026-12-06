@@ -2,8 +2,9 @@
 
 Everything operational is a Rust binary: `audiod` (capture, ingest, upload),
 `recalld` (the fleet daemon), `doctor`, `runner` and `recall-live`,
-`recall-cli`. The Python model floor runs from `.venv`, the interpreter the
-agents run (see the [README](../README.md)). The Mac's data root is
+`recall-cli`. The agents run the Python model floor from the uv2nix ML
+environment (`nix build .#ml-env`); `.venv` is the same set for working by hand
+(see the [README](../README.md)). The Mac's data root is
 `/Volumes/Backup/recall` (encrypted).
 
 ## The Mac's agents
@@ -23,13 +24,16 @@ in `~/Library/Logs/recall/<agent>.{out,err}.log`; `recall-logrotate` caps them.
 | `recall-capture-mirror` | reports what capture applied and long-polls Isis for the recording window, mirrored onto the local gate file |
 | `recall-live` | the tap → speech detection → transcribe what was just said → `POST /sync/live` |
 | `recall-runner` | leases `transcribe-*` jobs, drives the `asr` shim, pushes the result; when recall's queue is empty, one from messages' |
-| `recall-voices` | leases `diarize-segment` and `enroll-speaker`, drives the `voices` shim |
+| `recall-voices` | leases `diarize-segment`, `enroll-speaker` and `embed-lines`, drives the `voices` shim |
 | `recall-doctor` | the health checks, every five minutes, reported to fleetwatch |
 | `recall-beat-relay` | accepts a mic app's heartbeat on the LAN (port 8000) and forwards it to Isis |
+| `recall-logrotate` | bounds the agents' logs, hourly |
 
 The agents read `~/.config/recall/env` (0600, on the internal disk), not the
-repository's `.env`: a launchd agent cannot touch `/Volumes/Backup`, and its
-first touch can hang the agent rather than fail it. Keep the two files in step
+repository's `.env`, so reading a credential never waits on the volume: a
+launchd job without the volume grant is denied or hangs on its first touch, and
+every agent here gets the grant only by running as a child of the one bash that
+holds it (`deploy/hm-agents.nix`). Keep the two files in step
 by hand. `recall-upload` needs `RECALL_INGEST_TOKEN`; the mirror, the runners
 and the doctor need `RECALL_SYNC_TOKEN`; the doctor also needs the fleetwatch
 token. Messages' queue is served only once `MESSAGES_TRANSCRIBER_TOKEN` is in
@@ -92,8 +96,8 @@ renamed or missing device makes sox fail and the agent crash-loop, visibly.
 
 Capture is off unless a person opens a recording window: record until a time
 (at most a day ahead), which they can stop, or pause and unpause up to its end
-(`audiocore::capture::Window`). Off stops all recording, USB mic and phones: the
-ingest server closes its listener and drops active streams, finalising the
+(`audiocore::capture::Window`). With no window open a recorder records nothing:
+the ingest server closes its listener and drops active streams, finalising the
 current segment. The web app's window is mirrored to the Mac within seconds onto
 the gate file, `capture_window`, which every recording agent checks; `audiod
 record --root <root> --minutes <n>`, `stop`, `pause` and `unpause` are the

@@ -15,7 +15,8 @@ meeting-20260209-1033  Mon 09 Feb 2026 10:33   18m29s    50 turns  Dr. Adams,Ale
 meeting-20260202-1529  Mon 02 Feb 2026 15:29    1h07m   275 turns  unknown
 ```
 
-The last column is the confirmed speakers, or `unknown`.
+The last column is the confirmed speakers, or `unknown`, then any tags in
+brackets ([meetings.md](meetings.md)).
 
 ## Read one session
 
@@ -70,7 +71,9 @@ turns the same way: paragraphs per speaker, a guess in italics with its strength
 grey lines not yet speaker-separated. Every edit supersedes the old turn; nothing is
 deleted, and a later pass never overwrites it.
 
-Tapping a line opens its sheet at the bottom of the screen:
+While a screen shows its last kept copy (the loading bar running over it), its
+lines are read only until the fresh copy is in, since they may have been
+rendered again since. Tapping a line opens its sheet at the bottom of the screen:
 
 - **Who said it**: tap a name, or type one under *Someone else*. This files a
   correction, so it also enrols the voice.

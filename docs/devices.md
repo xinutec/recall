@@ -15,7 +15,7 @@ audiod capture + audiod upload   # a Linux host's own mic (geb): store-and-forwa
 | | how audio reaches the segmenter |
 |---|---|
 | USB mic (`audiod capture`) | sox into ffmpeg, no socket and none of our code: a real-time device has no buffer to absorb a stall |
-| Phones | TCP to the ingest port, plus their own capture-stamped segments delivered with verified receipts |
+| Phones | TCP to the ingest port, plus their own capture-stamped segments delivered with verified receipts; a phone with no recorder host (files-only) sends only its own segments |
 | Linux hosts (geb) | store-and-forward only: ffmpeg reads ALSA into audiod's segmenter, closed segments go to recalld with verified receipts; `audiod window-mirror` honours the recording window |
 
 The ingest server pumps socket bytes into ffmpeg's stdin; the kernel's receive
@@ -94,7 +94,7 @@ and a phone gone without a FIN leaves its socket looking open. So:
 | Carries | `startedAt`, `streaming`, `charging`, `micOk`, `droppedBytes`, app, version |
 | Retries | after a minute, doubling up to the hourly cadence |
 | Stored | last status only, in one settings row (`recalld::devices`); at most 16 devices, aged out after 30 days, `DELETE /api/devices/heartbeat/{device}` |
-| Graded | on the Mac: `xinutec-infra/mac-mini/recall_mics.py` reads `/sync/devices/heartbeats` and takes a fresh beat or delivered audio as proof |
+| Graded | on the Mac: `fleetwatch-push recall-mics` (xinutec-infra's plan-run) reads `/sync/devices/heartbeats` and takes a fresh beat or delivered audio as proof |
 
 `micOk` and `droppedBytes` are graded; `streaming` is false whenever capture is off and a
 carried phone is off charge all day.
@@ -116,7 +116,8 @@ Capture is off unless a person opened a recording window (running.md). Off, or
 a paused window, the ingest server closes its listener and drops active streams,
 finalising the current segment; phones are refused and show "Not recording"
 (`audiod::server::serve`). Android's mic is then closed, since it opens only
-after connecting. iOS holds its audio session (or it is killed in the
+after connecting; a files-only phone, which never connects, follows its
+owner's window itself. iOS holds its audio session (or it is killed in the
 background) and drops the PCM in memory.
 
 ## Updating a phone

@@ -36,6 +36,7 @@ heard one is a fault, and records.
 file, since a truncated Ogg still decodes. Upload moves the file to
 `meetings/outbox/`; `MeetingUpload` (WorkManager) posts it to `/api/sessions` and
 files it under `uploaded/` or `unverified/` by whether recall's length matches.
+Tags picked on the phone go with it ([meeting-recorder.md](../docs/meeting-recorder.md)).
 Nothing is deleted except by the Delete button. Needs Android 10+.
 
 ## Build, test, deploy

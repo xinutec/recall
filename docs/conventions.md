@@ -30,7 +30,9 @@ with a code, missing-import waivers per module (mlx-whisper, silero-vad), no
 
 Angular 22: zoneless, signals, standalone, `OnPush`, flat file names
 (`foo.ts`, `foo.html`, `foo.scss`), external templates and styles. Reads use
-`httpResource`; mutations go through `RecallApi`. Angular Material for
+`httpResource`, through `shared/kept.ts` where a screen shows its last kept copy
+while loading; a resource's value is read through `settled()`, since reading a
+failed one throws. Mutations go through `RecallApi`. Angular Material for
 primitives. Strict TypeScript and `strictTemplates`. Wire types are generated
 from recalld (`scripts/gen-types.sh`), never hand-written.
 
@@ -49,7 +51,8 @@ never the live file, and check the human-authored row counts afterwards.
 
 ## The gate
 
-`nix run ../dev-lint#gate -- . gate.json` runs every row of `gate.dhall` and
-names each failure. The pre-commit hook (`scripts/setup-hooks.sh`) runs it, so
+`nix run "git+file:../dev-lint?ref=HEAD#gate" -- . gate.json` runs every row of
+`gate.dhall` and names each failure; `?ref=HEAD` builds dev-lint's last commit,
+not its working tree. The pre-commit hook (`scripts/setup-hooks.sh`) runs it, so
 a landed commit has passed it. CI (`.github/workflows/build.yml`) only builds
 and smoke-tests the image.

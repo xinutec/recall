@@ -14,9 +14,10 @@ told they are recorded. This file is the shape of the system as it runs;
 3. **Attribution.** Every utterance tagged with who said it, with an "unknown"
    bucket for visitors.
 4. **Recall.** Full-text search, time and speaker filtering.
-5. **Privacy.** On-device, encrypted at rest, no cloud ASR, no telemetry. The
-   repository holds no transcript content and no names; those live only in
-   runtime data.
+5. **Privacy.** Nothing leaves the fleet: no cloud ASR, no third-party
+   telemetry. The Mac's archive is encrypted at rest; Isis's disk is not yet
+   (deferred 2026-07-11, [k8s](../deploy/k8s/README.md)). The repository holds no transcript content and
+   no names; those live only in runtime data.
 6. **Low maintenance.** Runs as services, restarts on failure, surfaces its
    health.
 
@@ -31,10 +32,11 @@ Two situations, and nothing else. Anything that serves neither is weight.
 1. **The home room, recorded by several microphones at once.** Continuous
    capture, several mics hearing the same speech, turned into one searchable,
    attributed record.
-2. **A single recording of a meeting, in hospital.** One file from a phone,
-   uploaded, transcribed and diarized, read back as a clean attributed
-   transcript. Not continuous, not multi-mic; the accuracy that matters is
-   proper nouns and medical terms.
+2. **A single recording of a meeting**, a hospital appointment or one at work.
+   One file from a phone, uploaded, transcribed and diarized, read back as a
+   clean attributed transcript and marked with its owner's tags. Not continuous,
+   not multi-mic; the accuracy that matters is proper nouns and specialist
+   terms.
 
 The two share a spine (capture, ASR, diarize, attribute, read) and differ in
 almost everything else.
@@ -162,8 +164,8 @@ Capture is sox into ffmpeg, never ffmpeg's own device input: ffmpeg's
 device name; an unknown name fails loudly rather than falling back to whatever
 macOS made the default. The capture agents run at launchd's `Interactive`
 class, because `Background` is throttled and a starved real-time reader drops
-samples no later pass recovers. A pause stops every recorder; nothing is
-recorded against one.
+samples no later pass recovers. Nothing is recorded outside an open recording
+window.
 
 Segments are FLAC, lossless, kept forever. Opus was the default once and
 destroys phase, which is why the older archive cannot be combined coherently.
@@ -315,8 +317,8 @@ cost is the window, not the audio.
 | plane | credential | can |
 |---|---|---|
 | browsing | Nextcloud SSO session | read and write the app's API |
-| recording control | none (network-gated) | the recording window, liveness, heartbeats |
-| device upload | `RECALL_DEVICE_TOKEN` | `POST /api/sessions` only |
+| recording control | none to read; a press needs a session or a recorder's token | the recording window, liveness, heartbeats |
+| device upload | `RECALL_DEVICE_TOKEN` | `POST /api/sessions` only, and only while one person may sign in |
 | ingest | per-device token | `PUT` its own source's segments; as the source's owner, upload a meeting and read their tag names (`GET /api/tags`) |
 | sync | `RECALL_SYNC_TOKEN` | the Mac's reads: the queue, blobs, the vocabulary prompt, the live tier's numbers, and the capture handshake |
 
@@ -345,13 +347,14 @@ Isis.
 
 ## Decisions that bind
 
-- **Continuous capture is home-only; outside, a meeting is recorded on
-  purpose.** A phone's mic opens only while it reaches the Mac on the home
-  network, so that connection is also how a phone knows it is home. Away, the
-  app's meeting recorder is the tool (decided 2026-10-03, superseding
-  2026-09-06's "record whenever unpaused"). So the stream stays, and a phone
+- **A streaming phone records at home only; outside, a meeting is recorded on
+  purpose.** Its mic opens only while it reaches the Mac on the home network,
+  so that connection is also how it knows it is home. Away, the app's meeting
+  recorder is the tool (decided 2026-10-03). So the stream stays, and a phone
   minute is kept twice (the Mac's cut and the phone's own copy, which also
-  covers a dropped stream).
+  covers a dropped stream). A phone with no recorder host (files-only) is the
+  exception by design: it records its own segments in its owner's window
+  anywhere, and uploads them on Wi-Fi.
 - **Combining microphones lost; selecting the best one tied it.** On 38
   corrections, the best single mic scored 0.229 median WER against 0.348 and
   0.437 for two fusion arms, 14 worse against 4 better; a control showed the

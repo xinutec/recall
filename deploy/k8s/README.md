@@ -22,7 +22,8 @@ The env vars recalld reads (`grep -rn 'env::var' recalld/src`):
 - `RECALLD_READ_TOKEN`: gates the read side.
 - Web sign-in, all or none: `NC_CLIENT_ID`, `NC_CLIENT_SECRET` (an OAuth client
   on dash.xinutec.org, redirect `https://recall.xinutec.org/auth/callback`) and
-  `RECALL_SESSION_SECRET`. `RECALL_ALLOWED_USERS` limits who may enter. The
+  `RECALL_SESSION_SECRET`. `RECALL_ALLOWED_USERS` lists who may enter;
+  empty admits nobody. The
   device paths are exempt (`webauth::DEVICE_EXEMPT`).
 
 ## Facts

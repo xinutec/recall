@@ -52,8 +52,9 @@ missed enqueue strands nothing and a delivered file is never sent twice. It is
 kicked, with `REPLACE` to drop a previous backoff, when a recording is approved,
 the screen opens, or the mic stream connects. The app shows how many wait.
 
-One file per recording, `meeting-<local stamp>.ogg`, no title or sidecar; the
-server names the session from `start`, and a name, if wanted, is given in recall.
+One file per recording, `meeting-<local stamp>.ogg`, with no title: the server
+names the session from `start`, and a name, if wanted, is given in recall. Its
+only companion is a `.tags` file once it is tagged (below).
 
 ## Tags
 
