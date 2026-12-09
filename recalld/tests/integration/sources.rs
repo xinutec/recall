@@ -6,10 +6,8 @@ use recalld::sources::{
 };
 use std::collections::HashMap;
 
-/// A one-shot HTTP agent with no connection pool.
-///
 fn now() -> DateTime<Utc> {
-    // 2026-09-09T12:00:00Z, the instant `CASES` was computed at.
+    // 2026-09-10T00:00:00Z, the instant `CASES` was computed at.
     DateTime::from_timestamp(1_788_998_400, 0).expect("a real instant")
 }
 
@@ -371,6 +369,56 @@ async fn a_stale_report_reads_as_nobody_live_not_as_the_last_thing_heard() {
         active_by_id(&root, &conn, later).get("pixel9"),
         Some(&false)
     );
+}
+
+/// Paused, a delivered segment still dates the last time a recorder was heard;
+/// only its dot ignores it. A recorder that stopped streaming and now uploads
+/// read as last heard on its final stream.
+#[tokio::test]
+async fn paused_a_recorders_last_heard_is_its_newest_delivered_segment() {
+    let (_dir, root) = root_with(&[("geb", "geb", "tcp_pcm")]);
+    let conn = recalld::work::open_write(&root).expect("db");
+    let at = now();
+    let streamed = at - Duration::days(90);
+    let delivered = at - Duration::hours(12);
+    recalld::store::insert(
+        &recalld::store::open(&root).expect("ingest db"),
+        &recalld::store::Row {
+            source: transcript::SourceId::parse("geb").expect("source id"),
+            filename: "geb-20260909T000000.flac".into(),
+            start_utc: audiocore::instant::IngestStamp::parse(
+                &audiocore::instant::python_isoformat_utc(delivered),
+            )
+            .expect("instant"),
+            bytes: 1,
+            sha256: "x".into(),
+            received_utc: audiocore::instant::IngestStamp::parse(
+                &audiocore::instant::python_isoformat_utc(delivered),
+            )
+            .expect("instant"),
+            sent_utc: None,
+        },
+    )
+    .expect("segment");
+    recalld::capture::record_reported(
+        &conn,
+        at,
+        false,
+        Some("off"),
+        &liveness(&[("geb", streamed)]),
+    )
+    .unwrap();
+
+    let geb = fleet_sources(&root, &conn, at)
+        .expect("sources")
+        .items
+        .into_iter()
+        .find(|s| s.id == "geb")
+        .expect("geb");
+    let heard = Some(audiocore::instant::python_isoformat_utc(delivered));
+    assert_eq!(geb.last_active, heard);
+    assert_eq!(geb.last_delivered, heard);
+    assert!(!geb.active && !geb.recording, "paused, nothing is live");
 }
 
 /// An unknown kind fails loudly rather than becoming a row nothing matches.

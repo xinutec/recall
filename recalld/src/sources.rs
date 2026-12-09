@@ -280,8 +280,8 @@ pub struct SourcesOut {
     pub items: Vec<SourceOut>,
 }
 
-/// `GET /api/sources`'s answer. Delivery evidence is ignored while capture is
-/// paused: audio from just before a pause would keep a dot green.
+/// `GET /api/sources`'s answer. While capture is paused the dots ignore
+/// delivered audio; the last-heard times still count it.
 pub fn fleet_sources(
     root: &std::path::Path,
     conn: &Connection,
@@ -294,39 +294,45 @@ pub fn fleet_sources(
     let running = crate::capture::fleet_capture_state(conn, now)?.running;
     let reported = crate::capture::reported_source_liveness(conn, now)?.unwrap_or_default();
 
-    let mut last_active: HashMap<String, DateTime<Utc>> = HashMap::new();
-    for row in &rows {
-        // The mic's ~75 s window would show a pause one poll late; the phones'
-        // is short enough without the gate.
-        if let Some(when) = reported
-            .get(&row.id)
-            .filter(|_| row.kind == SourceKind::TcpPcm || running)
-        {
-            last_active.insert(row.id.clone(), *when);
-        }
-    }
-
     let known: std::collections::HashSet<&str> = rows.iter().map(|r| r.id.as_str()).collect();
-    let delivered: HashMap<String, Evidence> = if running {
-        delivered_evidence(root)
-            .into_iter()
-            .filter(|(source, _)| known.contains(source.as_str()))
-            .collect()
+    let delivered: HashMap<String, Evidence> = delivered_evidence(root)
+        .into_iter()
+        .filter(|(source, _)| known.contains(source.as_str()))
+        .collect();
+    let markers: HashMap<String, DateTime<Utc>> = rows
+        .iter()
+        .filter_map(|row| reported.get(&row.id).map(|when| (row.id.clone(), *when)))
+        .collect();
+    // The dots ignore the mic's marker while paused, since its ~75 s window
+    // would show a pause one poll late, and all delivered audio, which would
+    // keep a dot green. The times are facts and keep both.
+    let live_markers: HashMap<String, DateTime<Utc>> = rows
+        .iter()
+        .filter(|row| running || row.kind == SourceKind::TcpPcm)
+        .filter_map(|row| markers.get(&row.id).map(|when| (row.id.clone(), *when)))
+        .collect();
+    let live_delivered = if running {
+        delivered.clone()
     } else {
         HashMap::new()
     };
 
+    let dots = source_statuses(&rows, &live_markers, now, true, &live_delivered);
+    let times = source_statuses(&rows, &markers, now, true, &delivered);
     Ok(SourcesOut {
-        items: source_statuses(&rows, &last_active, now, true, &delivered)
+        items: dots
             .into_iter()
-            .map(|s| SourceOut {
-                id: s.source_id,
-                name: s.name,
-                kind: s.kind.as_str(),
-                active: s.active,
-                last_active: s.last_active.map(audiocore::instant::python_isoformat_utc),
-                recording: s.recording,
-                last_delivered: s
+            .zip(times)
+            .map(|(dot, time)| SourceOut {
+                id: dot.source_id,
+                name: dot.name,
+                kind: dot.kind.as_str(),
+                active: dot.active,
+                last_active: time
+                    .last_active
+                    .map(audiocore::instant::python_isoformat_utc),
+                recording: dot.recording,
+                last_delivered: time
                     .last_delivered
                     .map(audiocore::instant::python_isoformat_utc),
             })
