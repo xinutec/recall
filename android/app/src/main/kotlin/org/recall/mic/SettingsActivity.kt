@@ -1,11 +1,15 @@
 package org.recall.mic
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -17,6 +21,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -24,9 +29,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
@@ -34,9 +41,27 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  * so nothing is left half-applied.
  */
 class SettingsActivity : ComponentActivity() {
+    /** On only with the phone permission, which is asked for when it is switched on. */
+    private val recordCalls = mutableStateOf(false)
+
+    private val askPhoneState =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            setRecordCalls(granted)
+        }
+
+    private fun setRecordCalls(on: Boolean) {
+        Prefs.saveRecordCalls(this, on)
+        recordCalls.value = on
+    }
+
+    private fun mayReadPhoneState() =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) ==
+            PackageManager.PERMISSION_GRANTED
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        recordCalls.value = Prefs.recordCalls(this) && mayReadPhoneState()
         setContent {
             RecallMicTheme {
                 SettingsScreen(
@@ -49,6 +74,14 @@ class SettingsActivity : ComponentActivity() {
                     onControlHostChanged = { Prefs.saveControlHost(this, it) },
                     onDeviceTokenChanged = { Prefs.saveDeviceToken(this, it) },
                     onIngestTokenChanged = { Prefs.saveIngestToken(this, it) },
+                    recordCalls = recordCalls.value,
+                    onRecordCallsChanged = { on ->
+                        if (on && !mayReadPhoneState()) {
+                            askPhoneState.launch(Manifest.permission.READ_PHONE_STATE)
+                        } else {
+                            setRecordCalls(on)
+                        }
+                    },
                     onBack = { finish() },
                 )
             }
@@ -68,6 +101,8 @@ fun SettingsScreen(
     onControlHostChanged: (String) -> Unit,
     onDeviceTokenChanged: (String) -> Unit,
     onIngestTokenChanged: (String) -> Unit,
+    recordCalls: Boolean,
+    onRecordCallsChanged: (Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
     var host by remember { mutableStateOf(initialHost) }
@@ -170,6 +205,19 @@ fun SettingsScreen(
                 "This phone's own token: it delivers its recordings and tells recall whose " +
                     "phone this is, for the recording window and the devices list. " +
                     "Write-only and pinned to this device. Empty sends none.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Record phone calls at home", Modifier.weight(1f))
+                Switch(checked = recordCalls, onCheckedChange = onRecordCallsChanged)
+            }
+            Text(
+                "A phone call answered or made here, at home, starts recording the room " +
+                    "and its end stops it, unless you changed the recording meanwhile. " +
+                    "This phone's own microphone is the call's, so the other recorders " +
+                    "hear your side; the caller only on speaker. App calls are not included.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

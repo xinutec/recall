@@ -2,6 +2,7 @@ package org.recall.mic
 
 import android.content.Context
 import android.os.Build
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -22,6 +23,8 @@ object Prefs {
     private const val KEY_LEGACY_SOURCE_ID = "source_id"
     private const val KEY_ENABLED = "enabled"
     private const val KEY_CAPTURE_WINDOW = "capture_window"
+    private const val KEY_RECORD_CALLS = "record_calls"
+    private const val KEY_CALL_OPENED = "call_opened"
     private const val MAX_ID_LEN = 40
 
     // Isis, a name served on the VPN only. Read through [ApiBase], which also takes a
@@ -120,5 +123,23 @@ object Prefs {
 
     fun saveCaptureWindow(ctx: Context, window: String?) {
         prefs(ctx).edit().putString(KEY_CAPTURE_WINDOW, window).apply()
+    }
+
+    /** Whether a phone call taken at home records the room ([CallWindow]). */
+    fun recordCalls(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_RECORD_CALLS, false)
+
+    fun saveRecordCalls(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_RECORD_CALLS, on).apply()
+    }
+
+    /** The end of the window the current call opened; null if it opened none. */
+    fun callOpened(ctx: Context): Instant? =
+        prefs(
+            ctx,
+        ).getString(KEY_CALL_OPENED, null)?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
+    /** Written before returning: the process may be ended between the call's start and end. */
+    fun saveCallOpened(ctx: Context, until: Instant?) {
+        prefs(ctx).edit().putString(KEY_CALL_OPENED, until?.toString()).commit()
     }
 }

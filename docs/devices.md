@@ -120,6 +120,17 @@ after connecting; a files-only phone, which never connects, follows its
 owner's window itself. iOS holds its audio session (or it is killed in the
 background) and drops the PCM in memory.
 
+## Phone calls
+
+With "Record phone calls at home" on (Settings, asks for the phone permission), an
+Android phone opens its owner's window when an ordinary call is answered or made
+and the Mac's beat relay answers on its LAN host, and stops it when the last call
+hangs up (`CallReceiver`, `CallWindow`). It closes only a window the call opened
+and left as it was; one a person opened, moved or paused stays. The window is
+capped at three hours in case the hang-up is missed. App calls are not seen: they
+never reach the call-state broadcast. The calling phone's own mic belongs to the
+call, so the room's other recorders carry it.
+
 ## Updating a phone
 
 An install stops the recorder.
