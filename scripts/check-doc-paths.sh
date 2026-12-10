@@ -19,7 +19,7 @@ while read -r path; do
     file="${file%%:*}"
     if [ ! -e "$file" ]; then
         printf 'missing: %s\n' "$file"
-        grep -rn "$path" docs/*.md README.md 2>/dev/null | head -2 | sed 's/^/    cited: /'
+        grep -rn "$path" docs/*.md README.md 2>/dev/null | sed -n 1,2p | sed 's/^/    cited: /'
         missing=$((missing + 1))
     fi
 done < <(grep -ohE "\`($roots)/[A-Za-z0-9_./-]+\`" docs/*.md README.md 2>/dev/null |

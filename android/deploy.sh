@@ -48,7 +48,7 @@ reach() {
   for addr in "$@"; do
     [ -n "$addr" ] || continue
     "$ADB" disconnect "$addr" >/dev/null 2>&1 || true
-    if "$ADB" connect "$addr" 2>&1 | grep -qiE "connected|already"; then
+    if "$ADB" connect "$addr" 2>&1 | grep -iE "connected|already" >/dev/null; then
       # `connect` can succeed and then sit `offline`.
       sleep 1
       if [ "$("$ADB" devices | awk -v a="$addr" '$1 == a {print $2}')" = "device" ]; then

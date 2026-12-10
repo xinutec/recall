@@ -33,7 +33,7 @@ staged_ok() {
     local idx="$STAGE/browser/index.html"
     [[ -s "$idx" ]] || return 1
     local main
-    main=$(grep -oE 'main-[A-Za-z0-9]+\.js' "$idx" | head -1) || true
+    main=$(grep -oE 'main-[A-Za-z0-9]+\.js' "$idx" | sed -n 1p) || true
     [[ -n "$main" && -s "$STAGE/browser/$main" ]] || return 1
 
     # public/ is copied into the bundle root (angular.json assets). By name, not by
