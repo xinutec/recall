@@ -241,7 +241,12 @@ impl Api {
         Self {
             base: base.trim_end_matches('/').to_owned(),
             session,
-            agent: ureq::AgentBuilder::new().build(),
+            // A recalld that stops answering fails the command instead of holding it.
+            agent: ureq::AgentBuilder::new()
+                .timeout_connect(std::time::Duration::from_secs(15))
+                .timeout_read(std::time::Duration::from_secs(120))
+                .timeout_write(std::time::Duration::from_secs(120))
+                .build(),
         }
     }
 
