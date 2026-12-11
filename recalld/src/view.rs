@@ -46,9 +46,11 @@ crate::statements! {
          JOIN sources s ON s.id = a.source_id
          WHERE s.kind <> ?1 AND a.path IS NOT NULL
          ORDER BY a.start_utc DESC";
+    /// From `jobs_finished` alone. No `result IS NOT NULL`: that reads each
+    /// row, and every way a job is finished gives it a result.
     RESULT_VERSIONS: Ingest =
         "SELECT filename, kind, done_utc FROM jobs
-         WHERE kind IN (?1, ?2, ?3) AND done_utc IS NOT NULL AND result IS NOT NULL";
+         WHERE kind IN (?1, ?2, ?3) AND done_utc IS NOT NULL";
     SPEECH_VERSIONS: Ingest = "SELECT filename, computed_utc FROM segment_speech";
     CLIP_EDITS: Meaning =
         "SELECT clip_id, max(id) FROM edits WHERE clip_id IS NOT NULL GROUP BY clip_id";

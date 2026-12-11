@@ -64,6 +64,10 @@ pub fn ensure(conn: &Connection) -> rusqlite::Result<()> {
          -- The open jobs, the few a lease looks at: a scan of all of them
          -- reads every result's first page.
          CREATE INDEX IF NOT EXISTS jobs_open ON jobs (kind) WHERE done_utc IS NULL;
+         -- The finished ones, which the view lists every pass: from the index
+         -- alone, never a page per result.
+         CREATE INDEX IF NOT EXISTS jobs_finished ON jobs (kind, filename, done_utc)
+             WHERE done_utc IS NOT NULL;
 
          -- A pass's terminal decision per clip (ledger). detail: older
          -- decisions' counts, as JSON.

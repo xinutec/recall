@@ -97,6 +97,33 @@ fn reading_a_clips_rendered_rows_does_not_scan_the_view() {
     );
 }
 
+/// The view's pass lists finished jobs every 30 s from an index alone. A job's
+/// row holds its result, up to tens of KB, so reading rows reads a page per job:
+/// 12 s a pass on Isis's disk, and the disk busy most of the time.
+#[test]
+fn listing_finished_jobs_reads_an_index_not_their_results() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (_meaning, ingest) = migrated(dir.path());
+    let versions = ALL
+        .iter()
+        .filter(|(module, _)| *module == "view")
+        .flat_map(|(_, statements)| statements.iter())
+        .find(|sql| sql.text().contains("FROM jobs"))
+        .expect("the view's list of finished jobs");
+    let mut plan = ingest
+        .prepare(&format!("EXPLAIN QUERY PLAN {}", versions.text()))
+        .expect("plan");
+    let steps: Vec<String> = plan
+        .query_map(["a", "b", "c"], |r| r.get::<_, String>(3))
+        .expect("steps")
+        .collect::<Result<_, _>>()
+        .expect("read");
+    assert!(
+        steps.iter().all(|s| s.contains("USING COVERING INDEX")),
+        "{steps:?}"
+    );
+}
+
 /// A clip's identity is mapped in one place: only `clips` reads or writes the
 /// table, so no other module can join recordings by a filename or path of its
 /// own.
