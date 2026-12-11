@@ -24,14 +24,16 @@ crate::statements! {
          ORDER BY s.start_utc DESC, s.filename DESC LIMIT ?1";
     HEARD: Ingest =
         "SELECT speech_seconds, regions FROM segment_speech WHERE filename = ?1";
+    SOURCES: Ingest = "SELECT DISTINCT source FROM segments";
+    /// One source's newest segment, and newest that may hold speech: both by
+    /// `segments_source_start`, from the newest back.
     LIVENESS: Ingest =
-        "SELECT s.source,
-                MAX(s.start_utc),
-                MAX(CASE WHEN p.filename IS NULL OR p.speech_seconds != 0.0
-                         THEN s.start_utc END)
-         FROM segments s
-         LEFT JOIN segment_speech p ON p.filename = s.filename
-         GROUP BY s.source";
+        "SELECT (SELECT MAX(start_utc) FROM segments WHERE source = ?1),
+                (SELECT s.start_utc FROM segments s
+                     LEFT JOIN segment_speech p ON p.filename = s.filename
+                     WHERE s.source = ?1
+                       AND (p.filename IS NULL OR p.speech_seconds != 0.0)
+                     ORDER BY s.start_utc DESC LIMIT 1)";
 }
 
 pub use audiocore::vad::UNKNOWN_SECONDS;
@@ -135,13 +137,33 @@ pub struct Liveness {
 /// # Errors
 /// On database failure.
 pub fn liveness_by_source(conn: &Connection) -> rusqlite::Result<Vec<Liveness>> {
+    let mut stmt = SOURCES.prepare(conn)?;
+    let sources = stmt
+        .query_map([], |r| crate::sql::source_id(r, 0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    liveness_of(conn, &sources)
+}
+
+/// [`Liveness`] of each of `sources` that delivered anything.
+///
+/// # Errors
+/// On database failure.
+pub fn liveness_of(
+    conn: &Connection,
+    sources: &[transcript::SourceId],
+) -> rusqlite::Result<Vec<Liveness>> {
     let mut stmt = LIVENESS.prepare(conn)?;
-    let rows = stmt.query_map([], |r| {
-        Ok(Liveness {
-            source: crate::sql::source_id(r, 0)?,
-            delivered: r.get(1)?,
-            speech: r.get(2)?,
-        })
-    })?;
-    rows.collect()
+    let mut found = Vec::new();
+    for source in sources {
+        let (delivered, speech): (Option<IngestStamp>, Option<IngestStamp>) =
+            stmt.query_row([source.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        if let Some(delivered) = delivered {
+            found.push(Liveness {
+                source: source.clone(),
+                delivered,
+                speech,
+            });
+        }
+    }
+    Ok(found)
 }

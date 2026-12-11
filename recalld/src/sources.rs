@@ -238,13 +238,17 @@ pub fn source_rows(conn: &Connection) -> rusqlite::Result<Vec<SourceRow>> {
     rows.collect()
 }
 
-/// The delivered-segment evidence. An unreadable ingest plane gives none: the
-/// markers alone are still correct.
-fn delivered_evidence(root: &std::path::Path) -> HashMap<String, Evidence> {
+/// The delivered-segment evidence of `rows`. An unreadable ingest plane gives
+/// none: the markers alone are still correct.
+fn delivered_evidence(root: &std::path::Path, rows: &[SourceRow]) -> HashMap<String, Evidence> {
     let Ok(conn) = crate::store::open(root) else {
         return HashMap::new();
     };
-    let Ok(rows) = crate::speech::liveness_by_source(&conn) else {
+    let sources: Vec<transcript::SourceId> = rows
+        .iter()
+        .filter_map(|row| transcript::SourceId::parse(&row.id))
+        .collect();
+    let Ok(rows) = crate::speech::liveness_of(&conn, &sources) else {
         return HashMap::new();
     };
     rows.into_iter()
@@ -294,11 +298,7 @@ pub fn fleet_sources(
     let running = crate::capture::fleet_capture_state(conn, now)?.running;
     let reported = crate::capture::reported_source_liveness(conn, now)?.unwrap_or_default();
 
-    let known: std::collections::HashSet<&str> = rows.iter().map(|r| r.id.as_str()).collect();
-    let delivered: HashMap<String, Evidence> = delivered_evidence(root)
-        .into_iter()
-        .filter(|(source, _)| known.contains(source.as_str()))
-        .collect();
+    let delivered = delivered_evidence(root, &rows);
     let markers: HashMap<String, DateTime<Utc>> = rows
         .iter()
         .filter_map(|row| reported.get(&row.id).map(|when| (row.id.clone(), *when)))

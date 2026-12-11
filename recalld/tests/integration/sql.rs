@@ -124,6 +124,34 @@ fn listing_finished_jobs_reads_an_index_not_their_results() {
     );
 }
 
+/// A recorder's liveness is two index lookups, never a pass over every
+/// segment: the phones ask every 1.5 s, and a pass read 13,000 pages.
+#[test]
+fn a_recorders_liveness_reads_its_newest_segments_only() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (_meaning, ingest) = migrated(dir.path());
+    let liveness = ALL
+        .iter()
+        .filter(|(module, _)| *module == "speech")
+        .flat_map(|(_, statements)| statements.iter())
+        .find(|sql| sql.text().contains("source = ?1"))
+        .expect("one recorder's liveness");
+    let mut plan = ingest
+        .prepare(&format!("EXPLAIN QUERY PLAN {}", liveness.text()))
+        .expect("plan");
+    let steps: Vec<String> = plan
+        .query_map(["usb"], |r| r.get::<_, String>(3))
+        .expect("steps")
+        .collect::<Result<_, _>>()
+        .expect("read");
+    assert!(
+        !steps
+            .iter()
+            .any(|s| s.starts_with("SCAN") && s != "SCAN CONSTANT ROW"),
+        "{steps:?}"
+    );
+}
+
 /// A clip's identity is mapped in one place: only `clips` reads or writes the
 /// table, so no other module can join recordings by a filename or path of its
 /// own.
