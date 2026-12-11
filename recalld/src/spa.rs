@@ -80,6 +80,7 @@ fn content_type(path: &Path) -> &'static str {
 fn file(path: &Path, cache: &str) -> Response {
     match std::fs::read(path) {
         Ok(bytes) => (
+            // dev-lint: allow-served-type-unsandboxed the app's own built files, typed by a fixed table: they are the site
             [
                 (header::CONTENT_TYPE, content_type(path)),
                 (header::CACHE_CONTROL, cache),

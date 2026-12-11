@@ -330,6 +330,7 @@ pub async fn get_blob(
         // Written once, never replaced under its name (`persist_noclobber`).
         Ok(Ok(bytes)) => (
             StatusCode::OK,
+            // dev-lint: allow-served-type-unsandboxed the type is the validated name's extension, an audio type from a closed set
             [
                 (header::CONTENT_TYPE, name.ext.content_type()),
                 (
