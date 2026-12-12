@@ -261,6 +261,7 @@ in  { name = "recall"
         , lane = Some "frontend"
         , cwd = "frontend"
         , argv = G.inDevShell [ "pnpm", "test", "--watch=false" ]
+        , report = Some G.Report.Ng
         , env = G.nonInteractive # G.oneAngularWorker
         , timeout_s = 1800
         }

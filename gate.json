@@ -499,6 +499,7 @@
       },
       "lane": "frontend",
       "name": "frontend unit tests (vitest, jsdom)",
+      "report": "Ng",
       "timeout_s": 1800
     },
     {
