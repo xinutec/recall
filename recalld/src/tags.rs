@@ -117,10 +117,15 @@ impl Spec {
     }
 }
 
+crate::line::stored_id!(
+    /// A tag (`tags.id`).
+    TagId
+);
+
 #[derive(Debug, Clone, Serialize, PartialEq, Eq, ts_rs::TS)]
 #[ts(export, rename = "Tag")]
 pub struct TagOut {
-    pub id: i64,
+    pub id: TagId,
     pub name: String,
     /// Six hex digits, no `#`.
     pub color: String,
@@ -140,7 +145,7 @@ pub struct TagsOut {
 #[derive(Debug, Clone, Serialize, PartialEq, Eq, ts_rs::TS)]
 #[ts(export, rename = "SessionTag")]
 pub struct SessionTag {
-    pub id: i64,
+    pub id: TagId,
     pub name: String,
     pub color: String,
 }
@@ -152,7 +157,7 @@ pub enum TagError {
     /// The owner already has a tag of that name, in some case.
     Taken,
     /// A tag that is not the session's owner's.
-    Unknown(i64),
+    Unknown(TagId),
     NotAnUpload,
     Db(rusqlite::Error),
 }
@@ -242,7 +247,7 @@ pub fn of_session(conn: &Connection, source: &str) -> rusqlite::Result<Vec<Sessi
 ///
 /// # Errors
 /// [`TagError::Taken`] for a name `owner` already uses.
-pub fn create(conn: &Connection, owner: Option<&str>, spec: &Spec) -> Result<i64, TagError> {
+pub fn create(conn: &Connection, owner: Option<&str>, spec: &Spec) -> Result<TagId, TagError> {
     CREATE.execute(
         conn,
         (
@@ -252,7 +257,7 @@ pub fn create(conn: &Connection, owner: Option<&str>, spec: &Spec) -> Result<i64
             &spec.description,
         ),
     )?;
-    Ok(conn.last_insert_rowid())
+    Ok(TagId::from_stored(conn.last_insert_rowid()))
 }
 
 /// Rename, recolour or redescribe one of `owner`'s tags.
@@ -263,7 +268,7 @@ pub fn create(conn: &Connection, owner: Option<&str>, spec: &Spec) -> Result<i64
 pub fn update(
     conn: &Connection,
     owner: Option<&str>,
-    id: i64,
+    id: TagId,
     spec: &Spec,
 ) -> Result<(), TagError> {
     let changed = UPDATE.execute(
@@ -286,7 +291,7 @@ pub fn update(
 ///
 /// # Errors
 /// [`TagError::Missing`] for a tag not `owner`'s.
-pub fn delete(conn: &Connection, owner: Option<&str>, id: i64) -> Result<(), TagError> {
+pub fn delete(conn: &Connection, owner: Option<&str>, id: TagId) -> Result<(), TagError> {
     let tx = crate::sql::write_shared(conn)?;
     UNTAG_ALL.execute(&tx, (id, owner))?;
     if DELETE.execute(&tx, (id, owner))? == 0 {
@@ -301,7 +306,7 @@ pub fn delete(conn: &Connection, owner: Option<&str>, id: i64) -> Result<(), Tag
 /// # Errors
 /// [`TagError::Unknown`] for a tag that is not the session's owner's; nothing
 /// changes then.
-pub fn set_for_session(conn: &Connection, source: &str, ids: &[i64]) -> Result<(), TagError> {
+pub fn set_for_session(conn: &Connection, source: &str, ids: &[TagId]) -> Result<(), TagError> {
     crate::sessions::require_upload(conn, source)?;
     let tx = crate::sql::write_shared(conn)?;
     for &id in ids {
@@ -324,7 +329,7 @@ pub fn set_for_session(conn: &Connection, source: &str, ids: &[i64]) -> Result<(
 ///
 /// # Errors
 /// If the database refuses.
-pub fn add_for_upload(conn: &Connection, source: &str, ids: &[i64]) -> rusqlite::Result<()> {
+pub fn add_for_upload(conn: &Connection, source: &str, ids: &[TagId]) -> rusqlite::Result<()> {
     for &id in ids {
         TAG_SESSION.execute(conn, (source, id))?;
     }
@@ -347,7 +352,7 @@ pub struct TagIn {
 #[ts(export, rename = "SessionTagsRequest")]
 pub struct SessionTagsIn {
     /// The ids of every tag the session should have; empty clears them.
-    tags: Vec<i64>,
+    tags: Vec<TagId>,
 }
 
 /// `GET /api/tags`: the asker's tags, also read by a recorder's own token for
@@ -368,7 +373,7 @@ pub async fn catalog_route(
 fn one(
     root: &std::path::Path,
     viewer: Option<&crate::webauth::Viewer>,
-    id: i64,
+    id: TagId,
 ) -> Result<TagOut, TagError> {
     catalog(&reads::open_as(root, viewer)?)?
         .items
@@ -406,7 +411,7 @@ pub async fn create_route(
 pub async fn update_route(
     State(st): State<Arc<reads::State>>,
     asked: crate::webauth::Asked,
-    Path(id): Path<i64>,
+    Path(id): Path<TagId>,
     axum::Json(body): axum::Json<TagIn>,
 ) -> Response {
     let viewer = crate::webauth::viewer(asked);
@@ -432,7 +437,7 @@ pub async fn update_route(
 pub async fn delete_route(
     State(st): State<Arc<reads::State>>,
     asked: crate::webauth::Asked,
-    Path(id): Path<i64>,
+    Path(id): Path<TagId>,
 ) -> Response {
     let viewer = crate::webauth::viewer(asked);
     let root = st.root.clone();
@@ -481,11 +486,12 @@ pub async fn session_route(
 ///
 /// # Errors
 /// A field that is not a number.
-pub fn parse_ids(raw: &[String]) -> Result<Vec<i64>, String> {
+pub fn parse_ids(raw: &[String]) -> Result<Vec<TagId>, String> {
     raw.iter()
         .map(|t| {
             t.trim()
                 .parse()
+                .map(TagId::from_stored)
                 .map_err(|_| format!("a tag is given by its id, not {t:?}"))
         })
         .collect()

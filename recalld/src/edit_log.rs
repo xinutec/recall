@@ -30,7 +30,7 @@ pub enum LogError {
     /// A stored row that is not an act: the log is the record, so this stops
     /// the read rather than being skipped.
     Unreadable {
-        id: i64,
+        id: EditId,
         why: String,
     },
     /// An act that would not serialise.
@@ -43,7 +43,9 @@ impl std::fmt::Display for LogError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Db(err) => write!(f, "{err}"),
-            Self::Unreadable { id, why } => write!(f, "edit {id} does not read back: {why}"),
+            Self::Unreadable { id, why } => {
+                write!(f, "edit {} does not read back: {why}", id.stored())
+            }
             Self::Unwritable(why) => write!(f, "act does not serialise: {why}"),
             Self::NoTarget(id) => write!(f, "no edit {} to retract", id.stored()),
         }
@@ -133,7 +135,10 @@ fn read(
         .collect::<rusqlite::Result<_>>()?;
     rows.into_iter()
         .map(|(id, at, json)| {
-            let unreadable = |why: String| LogError::Unreadable { id, why };
+            let unreadable = |why: String| LogError::Unreadable {
+                id: EditId::from_stored(id),
+                why,
+            };
             Ok(Edit {
                 id: EditId::from_stored(id),
                 at: Instant::from_micros(at).ok_or_else(|| unreadable("instant".to_owned()))?,

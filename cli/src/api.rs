@@ -4,13 +4,34 @@
 //! client compiled against the server's own structs could not notice the HTTP
 //! contract changing.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+
+/// A shown line's id, as `recalld::line::LineId` sends it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct LineId(pub i64);
+
+/// A tag's id, as `recalld::tags::TagId` sends it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct TagId(pub i64);
+
+impl std::fmt::Display for LineId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl std::str::FromStr for LineId {
+    type Err = std::num::ParseIntError;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        s.parse().map(Self)
+    }
+}
 
 /// One turn, as `recalld::reads::TranscriptOut` serialises it.
 #[derive(Debug, Clone, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Turn {
-    pub id: i64,
+    pub id: LineId,
     pub start: String,
     pub end: String,
     pub text: String,
@@ -95,7 +116,7 @@ pub struct Session {
 /// A tag as a session carries it.
 #[derive(Debug, Deserialize, PartialEq, Eq)]
 pub struct SessionTag {
-    pub id: i64,
+    pub id: TagId,
     pub name: String,
     pub color: String,
 }
@@ -103,7 +124,7 @@ pub struct SessionTag {
 /// One of the asker's tags.
 #[derive(Debug, Deserialize)]
 pub struct Tag {
-    pub id: i64,
+    pub id: TagId,
     pub name: String,
     pub color: String,
     pub description: String,
@@ -169,6 +190,7 @@ pub struct Conversations {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewId {
+    // dev-lint: allow-bare-integer-id one answer for two kinds, a corrected line and a glossary term
     pub new_id: i64,
 }
 
@@ -307,8 +329,12 @@ impl Api {
     ///
     /// # Errors
     /// As [`Api::search`].
-    pub fn transcripts(&self, ids: &[i64]) -> Result<Vec<Turn>, Error> {
-        let joined = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+    pub fn transcripts(&self, ids: &[LineId]) -> Result<Vec<Turn>, Error> {
+        let joined = ids
+            .iter()
+            .map(LineId::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
         let items: Items = self.get(&format!("/api/transcripts?ids={joined}"))?;
         Ok(items.items)
     }
@@ -417,21 +443,21 @@ impl Api {
     ///
     /// # Errors
     /// As [`Api::search`]; a 400 carries the route's reason.
-    pub fn correct(&self, id: i64, text: &str) -> Result<i64, Error> {
+    pub fn correct(&self, id: LineId, text: &str) -> Result<LineId, Error> {
         let response = self
             .signed(self.agent.post(&format!("{}/api/correct", self.base)))
             .send_json(serde_json::json!({ "id": id, "text": text }))
             .map_err(|e| self.refused(&e))?;
         let body: NewId = serde_json::from_reader(response.into_reader())
             .map_err(|e| Error::Body(e.to_string()))?;
-        Ok(body.new_id)
+        Ok(LineId(body.new_id))
     }
 
     /// Say nobody spoke: the turn is hidden and its words filed as invented.
     ///
     /// # Errors
     /// As [`Api::correct`].
-    pub fn no_speech(&self, id: i64) -> Result<(), Error> {
+    pub fn no_speech(&self, id: LineId) -> Result<(), Error> {
         self.signed(self.agent.post(&format!("{}/api/no-speech", self.base)))
             .send_json(serde_json::json!({ "id": id }))
             .map_err(|e| self.refused(&e))?;
@@ -503,7 +529,7 @@ impl Api {
     ///
     /// # Errors
     /// As [`Api::correct`].
-    pub fn set_tags(&self, source: &str, tags: &[i64]) -> Result<(), Error> {
+    pub fn set_tags(&self, source: &str, tags: &[TagId]) -> Result<(), Error> {
         self.signed(self.agent.put(&format!(
             "{}/api/sessions/{}/tags",
             self.base,
@@ -518,7 +544,7 @@ impl Api {
     ///
     /// # Errors
     /// As [`Api::correct`]; a turn not hidden as nobody spoke is a 400.
-    pub fn undo_no_speech(&self, id: i64) -> Result<(), Error> {
+    pub fn undo_no_speech(&self, id: LineId) -> Result<(), Error> {
         self.signed(
             self.agent
                 .post(&format!("{}/api/no-speech/undo", self.base)),

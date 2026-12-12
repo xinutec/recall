@@ -2,7 +2,7 @@
 //! cases, and their mounting rules.
 
 use recalld::line::HiddenReason;
-use recalld::line::Stage;
+use recalld::line::{LineId, Stage};
 use recalld::reads::{self, SpeakerOut};
 use rusqlite::Connection;
 
@@ -120,12 +120,17 @@ fn asked_for_hidden_lines_a_page_shows_them_with_their_reason() {
     };
 
     let all = reads::recent(&conn, 50, window(true)).expect("recent");
-    let shown: Vec<(i64, Option<HiddenReason>)> =
-        all.iter().map(|s| (s.id, s.hidden_reason)).collect();
+    let shown: Vec<(i64, Option<HiddenReason>)> = all
+        .iter()
+        .map(|s| (s.id.stored(), s.hidden_reason))
+        .collect();
     assert_eq!(shown, [(3, Some(HiddenReason::NobodySpoke)), (1, None)]);
 
     let visible = reads::recent(&conn, 50, window(false)).expect("recent");
-    assert_eq!(visible.iter().map(|s| s.id).collect::<Vec<_>>(), [1]);
+    assert_eq!(
+        visible.iter().map(|s| s.id.stored()).collect::<Vec<_>>(),
+        [1]
+    );
 }
 
 #[test]
@@ -296,7 +301,7 @@ fn a_page_reads_oldest_first_though_the_query_is_newest_first() {
         );
     }
     let page = reads::timeline(&conn, 50, None).expect("timeline");
-    let ids: Vec<i64> = page.items.iter().map(|i| i.id).collect();
+    let ids: Vec<i64> = page.items.iter().map(|i| i.id.stored()).collect();
     assert_eq!(ids, [1, 2, 3], "the page reads top-to-bottom in time order");
     assert!(!page.has_more);
 }
@@ -538,11 +543,14 @@ fn a_deep_link_reads_the_line_and_a_line_gone_since_answers_absent() {
     let conn = db();
     turn(&conn, 1, "2026-06-14T18:00:00+00:00", "heard a noise", &[]);
 
-    let out = reads::current_version(&conn, 1)
+    let out = reads::current_version(&conn, LineId::from_stored(1))
         .expect("query")
         .expect("found");
     assert_eq!(out.text, "heard a noise");
-    assert_eq!(reads::current_version(&conn, 2).expect("query"), None);
+    assert_eq!(
+        reads::current_version(&conn, LineId::from_stored(2)).expect("query"),
+        None
+    );
 }
 
 #[test]
@@ -551,9 +559,9 @@ fn ids_asked_for_twice_appear_once_in_the_order_asked() {
     turn(&conn, 1, "2026-06-14T18:00:00+00:00", "a", &[]);
     turn(&conn, 2, "2026-06-14T18:00:01+00:00", "b", &[]);
 
-    let out = reads::transcripts(&conn, &[2, 1, 2, 9]).expect("query");
+    let out = reads::transcripts(&conn, &[2, 1, 2, 9].map(LineId::from_stored)).expect("query");
 
-    let ids: Vec<i64> = out.items.iter().map(|i| i.id).collect();
+    let ids: Vec<i64> = out.items.iter().map(|i| i.id.stored()).collect();
     assert_eq!(ids, [2, 1]);
 }
 
@@ -581,7 +589,7 @@ fn the_review_queue_puts_unscored_turns_first() {
     let items = reads::review(&conn, 0.9, 50).expect("query").items;
 
     assert_eq!(
-        items.iter().map(|i| i.id).collect::<Vec<_>>(),
+        items.iter().map(|i| i.id.stored()).collect::<Vec<_>>(),
         vec![2, 3, 1],
         "unscored, then least confident"
     );

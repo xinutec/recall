@@ -8,7 +8,7 @@ use crate::same_speech::COPY_SECONDS;
 use crate::store::{self, ROOM_SOURCE};
 use audiocore::instant::IngestStamp;
 use audiocore::job::Kind;
-use audiocore::work::Job;
+use audiocore::work::{Job, JobId};
 use chrono::{DateTime, Duration, Utc};
 use rusqlite::{Connection, OptionalExtension};
 use std::path::Path;
@@ -213,7 +213,7 @@ pub fn lease_on(
             (IngestStamp::of(now), kinds, Kind::EnrollSpeaker),
             |r| {
                 Ok(Job {
-                    id: r.get(0)?,
+                    id: JobId::from_stored(r.get(0)?),
                     kind: r.get(1)?,
                     filename: r.get(2)?,
                     source: r.get(3)?,
@@ -229,7 +229,7 @@ pub fn lease_on(
             conn,
             (
                 IngestStamp::of(now + Duration::seconds(LEASE_TTL_S)),
-                job.id,
+                job.id.stored(),
             ),
         )?;
     }
@@ -242,11 +242,14 @@ pub fn lease_on(
 ///
 /// # Errors
 /// If the store refuses.
-pub fn renew(root: &Path, id: i64, now: DateTime<Utc>) -> rusqlite::Result<bool> {
+pub fn renew(root: &Path, id: JobId, now: DateTime<Utc>) -> rusqlite::Result<bool> {
     let conn = store::open(root)?;
     Ok(RENEW.execute(
         &conn,
-        (IngestStamp::of(now + Duration::seconds(LEASE_TTL_S)), id),
+        (
+            IngestStamp::of(now + Duration::seconds(LEASE_TTL_S)),
+            id.stored(),
+        ),
     )? == 1)
 }
 
@@ -264,15 +267,20 @@ fn retire_exhausted(conn: &Connection, now: DateTime<Utc>) -> rusqlite::Result<u
 
 /// Retire a job with its result, opaque JSON the passes interpret.
 /// A finished transcription queues its follow-ons in the same write.
-pub fn done(root: &Path, id: i64, result: &str, now: DateTime<Utc>) -> rusqlite::Result<bool> {
+pub fn done(root: &Path, id: JobId, result: &str, now: DateTime<Utc>) -> rusqlite::Result<bool> {
     let mut conn = store::open(root)?;
     let tx = crate::sql::write(&mut conn)?;
-    let updated = FINISH.execute(&tx, (IngestStamp::of(now), result, id))?;
+    let updated = FINISH.execute(&tx, (IngestStamp::of(now), result, id.stored()))?;
     if updated == 1 {
         for kind in FOLLOW_ONS {
             FOLLOW_ON_OF.execute(
                 &tx,
-                (kind, IngestStamp::of(now), id, Kind::TranscribeSegment),
+                (
+                    kind,
+                    IngestStamp::of(now),
+                    id.stored(),
+                    Kind::TranscribeSegment,
+                ),
             )?;
         }
     }

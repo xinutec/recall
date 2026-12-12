@@ -14,6 +14,7 @@ use crate::store::{self, Row};
 use crate::tokens::Verdict;
 use audiocore::instant::IngestStamp;
 use audiocore::names::{self, SegmentName};
+use audiocore::work::JobId;
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
@@ -405,7 +406,7 @@ pub async fn lease_job(
 /// Retire a leased job with its result payload.
 pub async fn finish_job(
     State(config): State<Arc<Config>>,
-    Path(id): Path<i64>,
+    Path(id): Path<JobId>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
@@ -428,7 +429,7 @@ pub async fn finish_job(
 /// lease. 404 once the job is finished.
 pub async fn renew_job(
     State(config): State<Arc<Config>>,
-    Path(id): Path<i64>,
+    Path(id): Path<JobId>,
     headers: HeaderMap,
 ) -> Response {
     if let Err(refused) = read_auth(&config, &headers) {

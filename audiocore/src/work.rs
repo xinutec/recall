@@ -12,10 +12,34 @@ pub struct Lease {
     pub job: Option<Job>,
 }
 
+/// A queued job (`jobs.id`): its own type, so it cannot be passed where
+/// another number is meant. A plain number on the wire.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct JobId(i64);
+
+impl JobId {
+    /// For the queue that owns job rows; everything else receives ids from it.
+    #[must_use]
+    pub const fn from_stored(id: i64) -> Self {
+        Self(id)
+    }
+
+    #[must_use]
+    pub const fn stored(self) -> i64 {
+        self.0
+    }
+}
+
+impl std::fmt::Display for JobId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
 /// One unit of work, exactly as the queue hands it over.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Job {
-    pub id: i64,
+    pub id: JobId,
     pub kind: Kind,
     /// Fetched via `/ingest/v1/blob/<source>/<filename>`.
     pub filename: String,
@@ -49,6 +73,7 @@ impl Job {
 pub struct Span {
     /// The naming act's id (`edits.id`), echoed back with its print. Named for
     /// the runner's protocol, which predates the edit log.
+    // dev-lint: allow-bare-integer-id the protocol's echo token: an edit id when enrolling, a span's index when embedding lines
     pub segment_id: i64,
     /// Seconds from the start of the clip.
     pub start_s: f64,

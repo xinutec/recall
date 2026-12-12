@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use clap::{ArgGroup, Parser, Subcommand};
-use cli::api::{Api, Error};
+use cli::api::{Api, Error, LineId};
 use cli::render;
 
 const DEFAULT_API: &str = "https://recall.xinutec.org";
@@ -38,7 +38,7 @@ enum Command {
     /// Diagnostic dump of specific turns.
     Show {
         #[arg(required = true)]
-        ids: Vec<i64>,
+        ids: Vec<LineId>,
     },
     /// The newest turns.
     Timeline {
@@ -72,7 +72,7 @@ enum Command {
     #[command(group(ArgGroup::new("form").required(true).args(["id", "session"])))]
     Correct {
         #[arg(requires = "text", conflicts_with = "session")]
-        id: Option<i64>,
+        id: Option<LineId>,
         text: Option<String>,
         #[arg(long, requires = "fix")]
         session: Option<String>,
@@ -94,7 +94,7 @@ enum Command {
     },
     /// Nobody spoke: hide the turn.
     NoSpeech {
-        id: i64,
+        id: LineId,
         /// Show it again.
         #[arg(long)]
         undo: bool,
@@ -213,7 +213,7 @@ fn search(api: &Api, query: &str, limit: i64) -> Result<bool, Error> {
     Ok(true)
 }
 
-fn show(api: &Api, ids: &[i64]) -> Result<bool, Error> {
+fn show(api: &Api, ids: &[LineId]) -> Result<bool, Error> {
     let turns = api.transcripts(ids)?;
     if turns.is_empty() {
         println!("no turns found for {ids:?}");
@@ -347,7 +347,7 @@ fn capture(api: &Api) -> Result<bool, Error> {
 ///     correct --session <id> --fix "OLD=>NEW" [--fix ...]
 fn correct(
     api: &Api,
-    by_id: Option<(i64, String)>,
+    by_id: Option<(LineId, String)>,
     session: Option<String>,
     fixes: &[(String, String)],
     apply: bool,
@@ -363,7 +363,7 @@ fn correct(
     Ok(outcome)
 }
 
-fn correct_by_id(api: &Api, id: i64, text: &str, apply: bool) -> Result<bool, Error> {
+fn correct_by_id(api: &Api, id: LineId, text: &str, apply: bool) -> Result<bool, Error> {
     let Some(current) = api.transcripts(&[id])?.into_iter().next() else {
         println!("no turn {id}");
         return Ok(false);
@@ -482,7 +482,7 @@ fn tag(api: &Api, source: &str, names: &[String], apply: bool) -> Result<bool, E
     Ok(true)
 }
 
-fn no_speech(api: &Api, id: i64, undo: bool, apply: bool) -> Result<bool, Error> {
+fn no_speech(api: &Api, id: LineId, undo: bool, apply: bool) -> Result<bool, Error> {
     if undo {
         // A hidden turn is not readable, so there is no change to print.
         if apply {

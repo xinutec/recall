@@ -406,7 +406,7 @@ struct Checked {
     started: DateTime<Utc>,
     suffix: String,
     language: Option<transcript::Language>,
-    tags: Vec<i64>,
+    tags: Vec<crate::tags::TagId>,
 }
 
 /// The form's fields as recall keeps them, or why one is refused.

@@ -11,7 +11,9 @@
 
 use crate::clips::{self, ClipError};
 use crate::edit_log::{self, LogError};
-use crate::line::{HUMAN_MODEL, HiddenReason, LIVE_MODEL, Stage, WordTiming};
+use crate::line::{
+    AudioSegmentId, HUMAN_MODEL, HiddenReason, LIVE_MODEL, LineId, LiveLineId, Stage, WordTiming,
+};
 use crate::rendering;
 use crate::results::ResultError;
 use audiocore::instant::Stamp;
@@ -26,7 +28,7 @@ use std::hash::{Hash, Hasher};
 use std::path::Path;
 use transcript::render::{Author, Dropped, Line, Speaker, Why};
 use transcript::voice::Voiceprint;
-use transcript::{Clip, EditId, Instant};
+use transcript::{Clip, ClipId, EditId, Instant};
 
 /// `rendered_lines`' columns, in [`StoredLine`]'s order after the id.
 macro_rules! line_columns {
@@ -133,7 +135,7 @@ pub struct Refreshed {
 /// One recording a person can see lines from.
 struct Shown {
     clip: Clip,
-    audio_id: i64,
+    audio_id: AudioSegmentId,
     end: Option<Instant>,
 }
 
@@ -251,7 +253,7 @@ pub fn render_clips(
 
 fn shown(meaning: &Connection, ingest: &Connection, root: &Path) -> Result<Vec<Shown>, ViewError> {
     let by_path = clips::by_audio_path(ingest, root)?;
-    let rows: Vec<(i64, String, Option<String>)> = AUDIO_ROWS
+    let rows: Vec<(AudioSegmentId, String, Option<String>)> = AUDIO_ROWS
         .prepare(meaning)?
         .query_map([crate::sources::SourceKind::Derived], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?))
@@ -454,7 +456,7 @@ fn write_clip(
     known: Option<&str>,
 ) -> rusqlite::Result<Wrote> {
     let sp = tx.savepoint()?;
-    let mut old: Vec<(i64, StoredLine)> = Vec::new();
+    let mut old: Vec<(LineId, StoredLine)> = Vec::new();
     {
         let mut stmt = OLD_ROWS.prepare(&sp)?;
         let found = stmt.query_map([s.clip.id.stored()], stored_row)?;
@@ -487,8 +489,8 @@ fn write_clip(
 /// and what a stored row is compared with, so equal means stored unchanged.
 #[derive(Debug, Clone, PartialEq)]
 struct StoredLine {
-    clip_id: Option<i64>,
-    audio_segment_id: Option<i64>,
+    clip_id: Option<ClipId>,
+    audio_segment_id: Option<AudioSegmentId>,
     source_id: Option<String>,
     start_utc: String,
     end_utc: String,
@@ -503,17 +505,17 @@ struct StoredLine {
     tier: String,
     hidden_reason: Option<String>,
     words_checked: Option<i64>,
-    edit_id: Option<i64>,
-    live_id: Option<i64>,
+    edit_id: Option<EditId>,
+    live_id: Option<LiveLineId>,
     word_timings: Option<String>,
 }
 
 /// A stored row: its id, and its [`StoredLine`].
-fn stored_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<(i64, StoredLine)> {
+fn stored_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<(LineId, StoredLine)> {
     Ok((
         r.get("id")?,
         StoredLine {
-            clip_id: r.get("clip_id")?,
+            clip_id: r.get::<_, Option<i64>>("clip_id")?.map(ClipId::from_stored),
             audio_segment_id: r.get("audio_segment_id")?,
             source_id: r.get("source_id")?,
             start_utc: r.get("start_utc")?,
@@ -529,7 +531,7 @@ fn stored_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<(i64, StoredLine)> {
             tier: r.get("tier")?,
             hidden_reason: r.get("hidden_reason")?,
             words_checked: r.get("words_checked")?,
-            edit_id: r.get("edit_id")?,
+            edit_id: r.get::<_, Option<i64>>("edit_id")?.map(EditId::from_stored),
             live_id: r.get("live_id")?,
             word_timings: r.get("word_timings")?,
         },
@@ -542,10 +544,10 @@ fn stored_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<(i64, StoredLine)> {
 /// back.
 fn with_ids(
     rows: &[Row],
-    old: &[(i64, StoredLine)],
+    old: &[(LineId, StoredLine)],
     shown: Option<&Shown>,
     source: &str,
-) -> Vec<(Option<i64>, StoredLine)> {
+) -> Vec<(Option<LineId>, StoredLine)> {
     let key = |l: &StoredLine| {
         (
             l.start_utc.clone(),
@@ -553,7 +555,8 @@ fn with_ids(
             l.hidden_reason.is_some(),
         )
     };
-    let mut free: HashMap<(String, String, bool), std::collections::VecDeque<i64>> = HashMap::new();
+    let mut free: HashMap<(String, String, bool), std::collections::VecDeque<LineId>> =
+        HashMap::new();
     for (id, line) in old {
         free.entry(key(line)).or_default().push_back(*id);
     }
@@ -573,20 +576,20 @@ fn with_ids(
 }
 
 /// Whether the new rows are the stored ones, ids and all.
-fn same(old: &[(i64, StoredLine)], new: &[(Option<i64>, StoredLine)]) -> bool {
-    let by_id: HashMap<i64, &StoredLine> = old.iter().map(|(id, l)| (*id, l)).collect();
+fn same(old: &[(LineId, StoredLine)], new: &[(Option<LineId>, StoredLine)]) -> bool {
+    let by_id: HashMap<LineId, &StoredLine> = old.iter().map(|(id, l)| (*id, l)).collect();
     old.len() == new.len()
         && new
             .iter()
             .all(|(id, line)| id.and_then(|id| by_id.get(&id)) == Some(&line))
 }
 
-fn insert(conn: &Connection, id: Option<i64>, l: &StoredLine) -> rusqlite::Result<()> {
+fn insert(conn: &Connection, id: Option<LineId>, l: &StoredLine) -> rusqlite::Result<()> {
     INSERT_LINE.execute(
         conn,
         rusqlite::params![
             id,
-            l.clip_id,
+            l.clip_id.map(ClipId::stored),
             l.audio_segment_id,
             l.source_id,
             l.start_utc,
@@ -602,7 +605,7 @@ fn insert(conn: &Connection, id: Option<i64>, l: &StoredLine) -> rusqlite::Resul
             l.tier,
             l.hidden_reason,
             l.words_checked,
-            l.edit_id,
+            l.edit_id.map(EditId::stored),
             l.live_id,
             l.word_timings,
         ],
@@ -651,8 +654,8 @@ struct Row {
     tier: Stage,
     hidden: Option<HiddenReason>,
     checked: bool,
-    edit: Option<i64>,
-    live: Option<i64>,
+    edit: Option<EditId>,
+    live: Option<LiveLineId>,
     words: Option<String>,
 }
 
@@ -667,7 +670,7 @@ impl Row {
         };
         let (model, tier, edit) = match line.by() {
             Author::Model => (SHIM_MODEL, tier, None),
-            Author::Person(id) => (HUMAN_MODEL, Stage::Corrected, Some(id.stored())),
+            Author::Person(id) => (HUMAN_MODEL, Stage::Corrected, Some(id)),
         };
         Ok(Self {
             start: line.span().start().into(),
@@ -712,13 +715,11 @@ impl Row {
             Why::RepetitionLoop => (HiddenReason::RepetitionLoop, None),
             Why::Wordless => (HiddenReason::NoWords, None),
             Why::SilencePhrase => (HiddenReason::SilencePhrase, None),
-            Why::Replaced(id) => (HiddenReason::Replaced, Some(id.stored())),
-            Why::NoSpeech(id) => (HiddenReason::NobodySpoke, Some(id.stored())),
-            Why::Unintelligible(id) => (HiddenReason::CannotBeMadeOut, Some(id.stored())),
-            Why::Excluded(id) if recovered.contains(&id) => {
-                (HiddenReason::LeftOut, Some(id.stored()))
-            }
-            Why::Excluded(id) => (HiddenReason::Excluded, Some(id.stored())),
+            Why::Replaced(id) => (HiddenReason::Replaced, Some(id)),
+            Why::NoSpeech(id) => (HiddenReason::NobodySpoke, Some(id)),
+            Why::Unintelligible(id) => (HiddenReason::CannotBeMadeOut, Some(id)),
+            Why::Excluded(id) if recovered.contains(&id) => (HiddenReason::LeftOut, Some(id)),
+            Why::Excluded(id) => (HiddenReason::Excluded, Some(id)),
         };
         Self {
             start: dropped.span.start().into(),
@@ -743,7 +744,7 @@ impl Row {
     /// The row as stored.
     fn stored(&self, shown: Option<&Shown>, source: &str) -> StoredLine {
         StoredLine {
-            clip_id: shown.map(|s| s.clip.id.stored()),
+            clip_id: shown.map(|s| s.clip.id),
             audio_segment_id: shown.map(|s| s.audio_id),
             source_id: (!source.is_empty()).then(|| source.to_owned()),
             start_utc: self.start.to_string(),
@@ -768,18 +769,18 @@ impl Row {
 
 /// Show each live turn no transcribed clip covers; returns how many.
 fn live(meaning: &Connection, transcribed: &[(Instant, Instant)]) -> rusqlite::Result<usize> {
-    let turns: Vec<(i64, String, String, String, Option<String>)> = LIVE_TURNS
+    let turns: Vec<(LiveLineId, String, String, String, Option<String>)> = LIVE_TURNS
         .prepare(meaning)?
         .query_map([], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
         })?
         .collect::<rusqlite::Result<_>>()?;
     let tx = crate::sql::write_shared(meaning)?;
-    let old: Vec<(i64, StoredLine)> = OLD_LIVE
+    let old: Vec<(LineId, StoredLine)> = OLD_LIVE
         .prepare(&tx)?
         .query_map([], stored_row)?
         .collect::<rusqlite::Result<_>>()?;
-    let by_turn: HashMap<i64, i64> = old
+    let by_turn: HashMap<LiveLineId, LineId> = old
         .iter()
         .filter_map(|(id, line)| line.live_id.map(|turn| (turn, *id)))
         .collect();

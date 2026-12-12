@@ -73,29 +73,70 @@ impl rusqlite::types::FromSql for HiddenReason {
     }
 }
 
-/// A shown line's id (`rendered_lines.id`), what the app sends back to act
-/// on a line. Not a [`transcript::EditId`], which names a person's act: the
-/// two are both integers and one in the other's place acts on the wrong row.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Deserialize)]
-#[serde(transparent)]
-pub struct LineId(i64);
+/// A row id of its own type: one kind in another's place acts on the wrong
+/// row. Read and bound as its column; made from a number with `from_stored`,
+/// shed with `stored`; a plain number on the wire.
+macro_rules! stored_id {
+    ($(#[$doc:meta])* $name:ident) => {
+        $(#[$doc])*
+        #[derive(
+            Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash,
+            serde::Serialize, serde::Deserialize, ts_rs::TS,
+        )]
+        #[ts(type = "number")]
+        pub struct $name(i64);
 
-impl LineId {
-    /// For the view that owns the rows, and a request naming one.
-    pub const fn from_stored(id: i64) -> Self {
-        Self(id)
-    }
+        impl $name {
+            pub const fn from_stored(id: i64) -> Self {
+                Self(id)
+            }
 
-    pub const fn stored(self) -> i64 {
-        self.0
-    }
+            pub const fn stored(self) -> i64 {
+                self.0
+            }
+        }
+
+        impl std::fmt::Display for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                self.0.fmt(f)
+            }
+        }
+
+        impl rusqlite::types::ToSql for $name {
+            fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {
+                self.0.to_sql()
+            }
+        }
+
+        impl rusqlite::types::FromSql for $name {
+            fn column_result(
+                value: rusqlite::types::ValueRef<'_>,
+            ) -> rusqlite::types::FromSqlResult<Self> {
+                i64::column_result(value).map(Self)
+            }
+        }
+    };
 }
+pub(crate) use stored_id;
 
-impl std::fmt::Display for LineId {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.0)
-    }
-}
+stored_id!(
+    /// A shown line's id (`rendered_lines.id`), what the app sends back to act
+    /// on a line. Not a [`transcript::EditId`], which names a person's act: the
+    /// two are both integers and one in the other's place acts on the wrong row.
+    LineId
+);
+
+stored_id!(
+    /// A provisional turn from the live feed (`live_lines.id`), which a live
+    /// line shows until a transcription covers it.
+    LiveLineId
+);
+
+stored_id!(
+    /// A meaning-plane audio row (`audio_segments.id`): not a
+    /// [`transcript::ClipId`], which names the ingest store's file.
+    AudioSegmentId
+);
 
 /// One word of a model line, timed: `rendered_lines.word_timings` holds a
 /// JSON array of them, each stored as `[start_us, end_us, text]`.

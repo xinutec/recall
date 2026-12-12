@@ -723,7 +723,7 @@ pub async fn correction_reassign_route(
     if let Err(refused) = crate::reads::check(
         &st.root,
         viewer.as_ref(),
-        vec![crate::reads::Target::Edit(id.stored())],
+        vec![crate::reads::Target::Edit(id)],
     )
     .await
     {
@@ -750,7 +750,7 @@ pub async fn correction_hide_route(
     if let Err(refused) = crate::reads::check(
         &st.root,
         viewer.as_ref(),
-        vec![crate::reads::Target::Edit(id.stored())],
+        vec![crate::reads::Target::Edit(id)],
     )
     .await
     {
@@ -785,7 +785,7 @@ pub async fn correct_route(
     if let Err(refused) = crate::reads::check(
         &st.root,
         viewer.as_ref(),
-        vec![crate::reads::Target::Line(body.id.stored())],
+        vec![crate::reads::Target::Line(body.id)],
     )
     .await
     {
@@ -831,7 +831,7 @@ pub async fn no_speech_route(
     if let Err(refused) = crate::reads::check(
         &st.root,
         viewer.as_ref(),
-        vec![crate::reads::Target::Line(body.id.stored())],
+        vec![crate::reads::Target::Line(body.id)],
     )
     .await
     {
@@ -854,7 +854,7 @@ pub async fn undo_no_speech_route(
     if let Err(refused) = crate::reads::check(
         &st.root,
         viewer.as_ref(),
-        vec![crate::reads::Target::Line(body.id.stored())],
+        vec![crate::reads::Target::Line(body.id)],
     )
     .await
     {
@@ -888,8 +888,8 @@ pub async fn exclude_route(
         &st.root,
         viewer.as_ref(),
         vec![
-            crate::reads::Target::Line(body.from.stored()),
-            crate::reads::Target::Line(body.to.stored()),
+            crate::reads::Target::Line(body.from),
+            crate::reads::Target::Line(body.to),
         ],
     )
     .await
@@ -915,7 +915,7 @@ pub async fn undo_exclude_route(
     if let Err(refused) = crate::reads::check(
         &st.root,
         viewer.as_ref(),
-        vec![crate::reads::Target::Line(body.id.stored())],
+        vec![crate::reads::Target::Line(body.id)],
     )
     .await
     {
@@ -938,7 +938,7 @@ pub async fn undo_correction_route(
     if let Err(refused) = crate::reads::check(
         &st.root,
         viewer.as_ref(),
-        vec![crate::reads::Target::Line(body.id.stored())],
+        vec![crate::reads::Target::Line(body.id)],
     )
     .await
     {
@@ -986,8 +986,8 @@ pub async fn assign_route(
         viewer.as_ref(),
         vec![
             crate::reads::Target::Source(source.clone()),
-            crate::reads::Target::Line(body.start_turn.stored()),
-            crate::reads::Target::Line(body.end_turn.stored()),
+            crate::reads::Target::Line(body.start_turn),
+            crate::reads::Target::Line(body.end_turn),
         ],
     )
     .await

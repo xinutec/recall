@@ -5,6 +5,7 @@ use chrono::{DateTime, Utc};
 use recalld::conversations::{
     DEFAULT_GAP_SECONDS, Turn, cluster_moments, fold, segment_conversations, shown_speaker,
 };
+use recalld::line::{AudioSegmentId, LineId};
 use recalld::reads::Attribution;
 use transcript::{Instant, Name, SourceId, Span};
 
@@ -22,7 +23,7 @@ fn millis(start: i64, end: i64) -> Span {
 /// A turn with everything the folds ignore left empty.
 fn turn(id: i64, start: i64, end: i64, source: &str) -> Turn {
     Turn {
-        id,
+        id: LineId::from_stored(id),
         span: millis(start * 1_000, end * 1_000),
         speaker: None,
         source_id: Some(SourceId::parse(source).expect("source id")),
@@ -34,7 +35,7 @@ fn turn(id: i64, start: i64, end: i64, source: &str) -> Turn {
 
 /// The same turn, from a named clip of its mic.
 fn from_clip(mut t: Turn, clip: i64) -> Turn {
-    t.audio_segment_id = Some(clip);
+    t.audio_segment_id = Some(AudioSegmentId::from_stored(clip));
     t
 }
 
@@ -409,7 +410,7 @@ fn a_gap_measured_in_fractions_of_a_second_is_respected() {
 /// A stored row, with everything the summary ignores left empty.
 fn segment(id: i64, start: i64, end: i64, text: &str) -> recalld::reads::Segment {
     recalld::reads::Segment {
-        id,
+        id: LineId::from_stored(id),
         start_utc: Stamp::of(at(start)),
         end_utc: Stamp::of(at(end)),
         span: millis(start * 1_000, end * 1_000),
@@ -603,9 +604,9 @@ fn slots(out: &recalld::conversations::ConversationsOut) -> Vec<(i64, Vec<i64>)>
         .moments
         .iter()
         .map(|m| {
-            let mut alts: Vec<i64> = m.alternates.iter().map(|a| a.id % 10).collect();
+            let mut alts: Vec<i64> = m.alternates.iter().map(|a| a.id.stored() % 10).collect();
             alts.sort_unstable();
-            (m.primary.id % 10, alts)
+            (m.primary.id.stored() % 10, alts)
         })
         .collect()
 }

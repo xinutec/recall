@@ -39,10 +39,15 @@ pub fn open_write(root: &Path) -> rusqlite::Result<Connection> {
     Ok(conn)
 }
 
+crate::line::stored_id!(
+    /// A glossary term (`vocabulary.id`).
+    TermId
+);
+
 #[derive(Debug, Serialize, PartialEq, Eq, ts_rs::TS)]
 #[ts(export, rename = "VocabularyTerm")]
 pub struct Term {
-    pub id: i64,
+    pub id: TermId,
     pub term: String,
 }
 
@@ -85,7 +90,7 @@ pub fn add_term(
     owner: Option<&str>,
     term: &str,
     now: &Stamp,
-) -> Result<i64, TermError> {
+) -> Result<TermId, TermError> {
     let cleaned = term.trim();
     if cleaned.is_empty() {
         return Err(TermError::Blank);
@@ -94,7 +99,7 @@ pub fn add_term(
     Ok(TERM_ID.query_row(conn, (cleaned, owner), |r| r.get(0))?)
 }
 
-pub fn delete_term(conn: &Connection, id: i64) -> rusqlite::Result<()> {
+pub fn delete_term(conn: &Connection, id: TermId) -> rusqlite::Result<()> {
     DELETE_TERM.execute(conn, [id])?;
     Ok(())
 }
@@ -133,7 +138,10 @@ pub async fn vocabulary_add_route(
         add_term(&open_write(&root)?, owner.as_deref(), &body.term, &now)
     });
     match added.await {
-        Ok(Ok(id)) => Json(route::NewId { new_id: id }).into_response(),
+        Ok(Ok(id)) => Json(route::NewId {
+            new_id: id.stored(),
+        })
+        .into_response(),
         Ok(Err(TermError::Blank)) => {
             (StatusCode::BAD_REQUEST, "vocabulary term must not be blank").into_response()
         }
@@ -146,7 +154,7 @@ pub async fn vocabulary_add_route(
 pub async fn vocabulary_delete_route(
     State(st): State<Arc<reads::State>>,
     asked: crate::webauth::Asked,
-    axum::extract::Path(id): axum::extract::Path<i64>,
+    axum::extract::Path(id): axum::extract::Path<TermId>,
 ) -> Response {
     let viewer = crate::webauth::viewer(asked);
     if let Err(refused) =

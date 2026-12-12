@@ -6,6 +6,7 @@
 //! ([`crate::sessions::delete_session`]) uses them too. Each recording is
 //! tombstoned, so delivering it again is refused.
 
+use crate::line::AudioSegmentId;
 use audiocore::instant::IngestStamp;
 use audiocore::instant::{self, Stamp};
 use chrono::{DateTime, Utc};
@@ -203,7 +204,7 @@ fn count(r: &rusqlite::Row<'_>) -> rusqlite::Result<usize> {
 
 /// One meaning-plane audio row.
 pub(crate) struct Recording {
-    pub id: i64,
+    pub id: AudioSegmentId,
     pub source: SourceId,
     pub start: Stamp,
     pub path: String,
@@ -259,7 +260,7 @@ fn drop_rows(
     clips: &[ClipId],
     live: &[i64],
 ) -> rusqlite::Result<()> {
-    let ids: Vec<i64> = recordings.iter().map(|r| r.id).collect();
+    let ids: Vec<AudioSegmentId> = recordings.iter().map(|r| r.id).collect();
     let (clips, ids, live) = (json(clips)?, json(&ids)?, json(live)?);
     DROP_LINES.execute(tx, (&clips, &ids, &live))?;
     DROP_RENDERED.execute(tx, [&clips])?;
@@ -318,7 +319,7 @@ pub fn span(
             clips.push(clip.id);
         }
     }
-    let audio_ids: Vec<i64> = audio.iter().map(|a| a.id).collect();
+    let audio_ids: Vec<AudioSegmentId> = audio.iter().map(|a| a.id).collect();
     let (clips_json, audio_json, live_json) = (json(&clips)?, json(&audio_ids)?, json(&live)?);
 
     let voiceprints: i64 =
@@ -413,7 +414,7 @@ pub fn retire_source(
             clips.push(clip.id);
         }
     }
-    let audio_ids: Vec<i64> = audio.iter().map(|a| a.id).collect();
+    let audio_ids: Vec<AudioSegmentId> = audio.iter().map(|a| a.id).collect();
     let (clips_json, audio_json) = (json(&clips)?, json(&audio_ids)?);
     let voiceprints: i64 =
         VOICEPRINTS.query_row(meaning, (&audio_json, &clips_json), |r| r.get(0))?;

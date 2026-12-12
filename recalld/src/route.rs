@@ -111,5 +111,6 @@ pub fn acked(write: Result<(), Response>) -> Response {
 #[ts(export, rename = "CorrectResult")]
 pub struct NewId {
     #[serde(rename = "newId")]
+    // dev-lint: allow-bare-integer-id one answer for two kinds, a corrected line and a glossary term; each route holds its typed id until here
     pub new_id: i64,
 }

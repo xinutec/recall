@@ -190,7 +190,12 @@ fn an_upload_adds_its_owners_tags_and_passes_over_any_other() {
     let theirs = create(&conn, Some("b"), &spec("secret", "000000")).expect("b's");
     set_for_session(&conn, "meeting-a1", &[budget]).expect("set since");
 
-    add_for_upload(&conn, "meeting-a1", &[work, theirs, 9999]).expect("added");
+    add_for_upload(
+        &conn,
+        "meeting-a1",
+        &[work, theirs, tags::TagId::from_stored(9999)],
+    )
+    .expect("added");
 
     assert_eq!(
         names(&tags::of_session(&conn, "meeting-a1").expect("a1")),

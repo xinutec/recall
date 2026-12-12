@@ -48,7 +48,7 @@ pub fn clip_window(phrase_start: f64, phrase_end: f64, pad: f64, minimum: f64) -
 #[derive(Debug, PartialEq)]
 pub struct Placement {
     pub path: PathBuf,
-    pub audio_segment_id: i64,
+    pub audio_segment_id: AudioSegmentId,
     /// Seconds from the start of the audio file.
     pub start_s: f64,
     pub end_s: f64,
@@ -59,7 +59,7 @@ pub struct Placement {
 ///
 /// The offsets come from `SQLite`'s float `julianday`, about 10 µs off: below
 /// `-ss`'s millisecond format, but tests need a tolerance.
-pub fn placement(conn: &Connection, transcript_id: i64) -> rusqlite::Result<Option<Placement>> {
+pub fn placement(conn: &Connection, transcript_id: LineId) -> rusqlite::Result<Option<Placement>> {
     let mut stmt = PLACEMENT.prepare(conn)?;
     let mut rows = stmt.query([transcript_id])?;
     let Some(row) = rows.next()? else {
@@ -149,6 +149,7 @@ pub enum SpanError {
 
 // --- HTTP ------------------------------------------------------------------
 
+use crate::line::{AudioSegmentId, LineId};
 use axum::extract::{Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -157,8 +158,8 @@ use std::sync::Arc;
 
 #[derive(Deserialize)]
 pub struct SpanQuery {
-    from_id: i64,
-    to_id: i64,
+    from_id: LineId,
+    to_id: LineId,
     /// Denoise first; see [`render`].
     #[serde(default)]
     enhance: bool,
@@ -248,7 +249,7 @@ pub fn render_blocking(
 pub async fn audio_route(
     State(st): State<Arc<crate::reads::State>>,
     asked: crate::webauth::Asked,
-    axum::extract::Path(id): axum::extract::Path<i64>,
+    axum::extract::Path(id): axum::extract::Path<LineId>,
     Query(q): Query<AudioQuery>,
 ) -> Response {
     let viewer = crate::webauth::viewer(asked);

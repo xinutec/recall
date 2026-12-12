@@ -317,7 +317,7 @@ fn a_leased_enrolment_job_carries_its_spans_and_other_kinds_carry_none() {
     let act = name(&f, &clip, 2.0, 6.0, "Alice", true);
 
     let mut enrol_job = audiocore::work::Job {
-        id: 1,
+        id: audiocore::work::JobId::from_stored(1),
         kind: Kind::EnrollSpeaker,
         filename: CLIP.to_owned(),
         source: "usb".to_owned(),
@@ -377,7 +377,7 @@ fn a_lease_of_another_kind_does_not_need_the_meaning_plane_at_all() {
     // A lease of another kind does not open `recall.sqlite`.
     let empty = tempfile::tempdir().expect("tempdir");
     let mut job = audiocore::work::Job {
-        id: 1,
+        id: audiocore::work::JobId::from_stored(1),
         kind: Kind::TranscribeSegment,
         filename: "usb-20260910T100000.wav".to_owned(),
         source: "usb".to_owned(),

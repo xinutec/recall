@@ -189,7 +189,7 @@ fn one(queue: &Queue, shim: &mut Shim) -> Result<bool, Failed> {
         spans,
         language,
     } = job;
-    tracing::info!(queue, id, %kind, %source, %filename, "leased");
+    tracing::info!(queue, id = id.stored(), %kind, %source, %filename, "leased");
     let Some(name) = safe_name else {
         // Left leased: the server is at fault, and its lease expires.
         return Err(Failed::Server(client::Error::Body(format!(
@@ -231,14 +231,14 @@ fn one(queue: &Queue, shim: &mut Shim) -> Result<bool, Failed> {
                     })?,
                 )
                 .map_err(Failed::Server)?;
-            tracing::info!(queue, id, rows, "done");
+            tracing::info!(queue, id = id.stored(), rows, "done");
             stamp_pulse(pulse, started, rows);
             Ok(true)
         }
         // A refusal is recorded: the clip is the problem, and a retry would
         // get the same answer.
         Err(shim::Error::Refused(why)) => {
-            tracing::warn!(queue, id, %why, "shim refused; recording the failure");
+            tracing::warn!(queue, id = id.stored(), %why, "shim refused; recording the failure");
             client
                 .finish(
                     id,

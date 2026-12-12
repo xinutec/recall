@@ -217,6 +217,7 @@ pub mod voices {
     /// One embedded span, by the turn it was cut from.
     #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
     pub struct Print {
+        // dev-lint: allow-bare-integer-id echoes `Span::segment_id`, an edit id or a span's index
         pub segment_id: i64,
         pub vector: Vec<f64>,
     }

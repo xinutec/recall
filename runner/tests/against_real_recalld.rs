@@ -283,7 +283,7 @@ fn a_job_is_renewed_while_its_model_runs_and_not_once_it_is_done() {
             .expect("db")
             .query_row(
                 "SELECT leased_until FROM jobs WHERE id = ?1",
-                [job.id],
+                [job.id.stored()],
                 |r| r.get(0),
             )
             .expect("row")

@@ -78,7 +78,10 @@ fn a_label_kept_from_the_voiceprints_stays_out_of_the_list() {
 
     let items = list_corrections(&conn, None, 200).expect("list");
 
-    assert_eq!(items.iter().map(|l| l.id).collect::<Vec<_>>(), [kept]);
+    assert_eq!(
+        items.iter().map(|l| l.id.stored()).collect::<Vec<_>>(),
+        [kept]
+    );
 }
 
 #[test]
@@ -90,13 +93,16 @@ fn corrections_are_newest_first_and_filterable_by_voice() {
 
     let all = list_corrections(&conn, None, 200).expect("all");
     assert_eq!(
-        all.iter().map(|l| l.id).collect::<Vec<_>>(),
+        all.iter().map(|l| l.id.stored()).collect::<Vec<_>>(),
         vec![c, b, a],
         "newest first"
     );
 
     let alex = list_corrections(&conn, Some("Alex"), 200).expect("filtered");
-    assert_eq!(alex.iter().map(|l| l.id).collect::<Vec<_>>(), vec![c, a]);
+    assert_eq!(
+        alex.iter().map(|l| l.id.stored()).collect::<Vec<_>>(),
+        vec![c, a]
+    );
 }
 
 #[test]

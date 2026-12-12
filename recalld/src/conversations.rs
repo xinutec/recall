@@ -16,13 +16,13 @@ pub const DEFAULT_GAP_SECONDS: f64 = 300.0;
 /// A turn reduced to what folding reads.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Turn {
-    pub id: i64,
+    pub id: LineId,
     pub span: Span,
     pub speaker: Option<Attribution>,
     pub source_id: Option<SourceId>,
     pub asr_confidence: Option<f64>,
     /// The clip it came from: a mic's two clips of one span are copies.
-    pub audio_segment_id: Option<i64>,
+    pub audio_segment_id: Option<AudioSegmentId>,
     /// Its words as [`spoken`] spells them, each with its start: what
     /// [`clock_offsets`] matches across mics.
     pub words: Vec<(Instant, String)>,
@@ -307,7 +307,7 @@ fn covered(turns: &[Turn], indices: &[usize]) -> i64 {
 /// (the Mac's cut of its stream and the phone's own file), and both are
 /// transcribed; of clips with the [`same_span`], the better-heard is shown.
 fn without_copies(turns: &[Turn], indices: &[usize]) -> (Vec<usize>, Vec<usize>) {
-    let mut clips: Vec<(Option<i64>, Vec<usize>)> = Vec::new();
+    let mut clips: Vec<(Option<AudioSegmentId>, Vec<usize>)> = Vec::new();
     for &i in indices {
         let clip = turns[i].audio_segment_id;
         match clips.iter_mut().find(|(c, _)| *c == clip) {
@@ -430,6 +430,7 @@ pub fn shown_speaker(turns: &[Turn], line: usize, alternates: &[usize]) -> Optio
 
 // --- the HTTP surface -------------------------------------------------------
 
+use crate::line::{AudioSegmentId, LineId};
 use crate::{reads, route};
 use audiocore::instant::Stamp;
 use axum::extract::Query;

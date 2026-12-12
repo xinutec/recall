@@ -1,6 +1,6 @@
 //! Talking to recalld: lease, fetch, ack.
 
-use audiocore::work::{Job, Lease, LiveStored, LiveTurn, LiveTurns, Prompt};
+use audiocore::work::{Job, JobId, Lease, LiveStored, LiveTurn, LiveTurns, Prompt};
 use std::io::Read;
 use std::path::Path;
 
@@ -98,7 +98,7 @@ impl Client {
     ///
     /// # Errors
     /// If recalld refuses or is unreachable.
-    pub fn finish(&self, id: i64, result: &str) -> Result<(), Error> {
+    pub fn finish(&self, id: JobId, result: &str) -> Result<(), Error> {
         self.auth(
             self.agent
                 .put(&format!("{}/work/v1/jobs/{id}/done", self.base)),
@@ -114,7 +114,7 @@ impl Client {
     ///
     /// # Errors
     /// If recalld refuses otherwise or is unreachable.
-    pub fn renew(&self, id: i64) -> Result<bool, Error> {
+    pub fn renew(&self, id: JobId) -> Result<bool, Error> {
         let url = format!("{}/work/v1/jobs/{id}/renew", self.base);
         match self.auth(self.agent.put(&url)).call() {
             Ok(_) => Ok(true),

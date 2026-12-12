@@ -201,20 +201,14 @@ fn a_labelled_fragment_can_be_named_again_or_kept_from_the_voiceprints() {
     let labels = recalld::labels::list_corrections(&f.meaning, None, 50).expect("labels");
     assert_eq!(labels.len(), 1);
     assert_eq!(labels[0].text, "goede morgen.");
-    let fragment = EditId::from_stored(labels[0].id);
+    let fragment = labels[0].id;
 
     w::relabel(&f.meaning, &f.ingest, f.root(), fragment, "Sam").expect("relabel");
     let labels = recalld::labels::list_corrections(&f.meaning, None, 50).expect("labels");
     assert_eq!(labels.len(), 1, "the later naming replaces the earlier");
     assert_eq!(labels[0].speaker.as_deref(), Some("Sam"));
 
-    w::unenrol(
-        &f.meaning,
-        &f.ingest,
-        f.root(),
-        EditId::from_stored(labels[0].id),
-    )
-    .expect("unenrol");
+    w::unenrol(&f.meaning, &f.ingest, f.root(), labels[0].id).expect("unenrol");
     assert!(
         recalld::labels::list_corrections(&f.meaning, None, 50)
             .expect("labels")

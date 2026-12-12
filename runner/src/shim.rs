@@ -76,6 +76,7 @@ pub struct Shim {
     child: Child,
     stdin: ChildStdin,
     stdout: BufReader<ChildStdout>,
+    // dev-lint: allow-bare-integer-id the next request's number, a counter the shim echoes, not a row
     next_id: u64,
 }
 

@@ -5,9 +5,9 @@ use rusqlite::{Connection, OptionalExtension, Row};
 use serde::Serialize;
 use std::path::Path;
 use std::time::Duration;
-use transcript::{Instant, Name, SourceId, Span};
+use transcript::{EditId, Instant, Name, SourceId, Span};
 
-use crate::line::{HiddenKind, HiddenReason, Stage};
+use crate::line::{AudioSegmentId, HiddenKind, HiddenReason, LineId, Stage};
 use audiocore::instant::Stamp;
 
 /// The shown lines, and the lines of a stretch a person excluded, which the
@@ -103,7 +103,7 @@ impl From<&Attribution> for SpeakerOut {
 #[ts(export, rename = "Transcript")]
 #[serde(rename_all = "camelCase")]
 pub struct TranscriptOut {
-    pub id: i64,
+    pub id: LineId,
     pub start: String,
     pub end: String,
     pub text: String,
@@ -137,7 +137,7 @@ pub struct PageOut {
 
 /// A turn's stored columns, before the display rules.
 pub struct Segment {
-    pub id: i64,
+    pub id: LineId,
     /// The stored spellings, which the wire repeats.
     pub start_utc: Stamp,
     pub end_utc: Stamp,
@@ -153,7 +153,7 @@ pub struct Segment {
     pub tier: Stage,
     pub hidden_reason: Option<HiddenReason>,
     pub source_id: Option<SourceId>,
-    pub audio_segment_id: Option<i64>,
+    pub audio_segment_id: Option<AudioSegmentId>,
     pub words_checked: bool,
     /// Its words with their times; empty for a line nobody timed.
     pub words: Vec<crate::line::WordTiming>,
@@ -348,13 +348,13 @@ const VIEWER_SCHEMA: &str = "
 /// One thing a request names, to check the asker may see it.
 #[derive(Debug, Clone)]
 pub enum Target {
-    Line(i64),
+    Line(LineId),
     /// A naming or correction act.
-    Edit(i64),
+    Edit(EditId),
     /// A source.
     Source(String),
     /// A glossary term.
-    Term(i64),
+    Term(crate::work::TermId),
     /// A recorder's status rows, by its id (its source's): the owner's, or,
     /// with no source of that id at all, a stray row anyone may clear.
     Device(String),
@@ -370,7 +370,7 @@ pub fn sees(meaning: &Connection, root: &Path, targets: &[Target]) -> rusqlite::
     for target in targets {
         let seen: bool = match target {
             Target::Line(id) => SEES_LINE.query_row(meaning, [id], |r| r.get(0))?,
-            Target::Edit(id) => SEES_EDIT.query_row(meaning, [id], |r| r.get(0))?,
+            Target::Edit(id) => SEES_EDIT.query_row(meaning, [id.stored()], |r| r.get(0))?,
             Target::Source(id) => SEES_SOURCE.query_row(meaning, [id], |r| r.get(0))?,
             Target::Device(id) => SEES_DEVICE.query_row(meaning, [id], |r| r.get(0))?,
             Target::Term(id) => SEES_TERM.query_row(meaning, [id], |r| r.get(0))?,
@@ -494,7 +494,7 @@ fn fts_query(typed: &str) -> String {
 
 /// A line by id. A re-render keeps the id of a line whose span did not
 /// change; one that changed is gone.
-pub fn current_version(conn: &Connection, id: i64) -> rusqlite::Result<Option<TranscriptOut>> {
+pub fn current_version(conn: &Connection, id: LineId) -> rusqlite::Result<Option<TranscriptOut>> {
     BY_ID
         .query_row(conn, [id], Segment::from_row)
         .optional()
@@ -502,7 +502,7 @@ pub fn current_version(conn: &Connection, id: i64) -> rusqlite::Result<Option<Tr
 }
 
 /// Lines by id, in the order asked and deduplicated.
-pub fn transcripts(conn: &Connection, ids: &[i64]) -> rusqlite::Result<ItemsOut> {
+pub fn transcripts(conn: &Connection, ids: &[LineId]) -> rusqlite::Result<ItemsOut> {
     let mut items = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for id in ids {
@@ -561,7 +561,7 @@ pub fn recent(conn: &Connection, limit: i64, window: Window) -> rusqlite::Result
 
     let full_page = i64::try_from(segments.len()).is_ok_and(|n| n == limit);
     if full_page && let Some(boundary) = segments.last().map(|s| s.start_utc.clone()) {
-        let seen: Vec<i64> = segments
+        let seen: Vec<LineId> = segments
             .iter()
             .filter(|s| s.start_utc == boundary)
             .map(|s| s.id)
@@ -687,7 +687,7 @@ pub async fn transcripts_route(
     let mut ids = Vec::new();
     for piece in q.ids.split(',').map(str::trim).filter(|p| !p.is_empty()) {
         match piece.parse::<i64>() {
-            Ok(id) => ids.push(id),
+            Ok(id) => ids.push(LineId::from_stored(id)),
             Err(_) => return (StatusCode::BAD_REQUEST, "ids must be integers").into_response(),
         }
     }

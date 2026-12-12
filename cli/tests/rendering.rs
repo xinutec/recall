@@ -1,12 +1,12 @@
 //! The display rules. The private helpers are tested through
 //! [`cli::render::details`].
 
-use cli::api::{Speaker, Turn};
+use cli::api::{LineId, Speaker, Turn};
 use cli::render::{attribution, details, hit, transcript, who};
 
 fn turn() -> Turn {
     Turn {
-        id: 7,
+        id: LineId(7),
         start: "2026-09-10T12:00:00+00:00".to_owned(),
         end: "2026-09-10T12:00:04+00:00".to_owned(),
         text: "hello".to_owned(),

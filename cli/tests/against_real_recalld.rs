@@ -2,7 +2,7 @@
 //! these would pass while the shipped CLI could not read a turn. Only the
 //! archive's contents are fake, inserted into a temporary database.
 
-use cli::api::Api;
+use cli::api::{Api, LineId};
 use cli::render;
 use recalld::app::{Config as ServerConfig, router};
 use std::path::Path;
@@ -149,7 +149,7 @@ fn archive_lines(root: &Path, texts: &[&str]) -> Vec<i64> {
 
 /// One line; its name or guess set on the shown row, as the read routes read
 /// it.
-fn archive(root: &Path, text: &str, speaker: Option<&str>, guess: Option<(&str, f64)>) -> i64 {
+fn archive(root: &Path, text: &str, speaker: Option<&str>, guess: Option<(&str, f64)>) -> LineId {
     let id = archive_lines(root, &[text])[0];
     let conn = rusqlite::Connection::open(root.join("recall.sqlite")).expect("db");
     conn.execute(
@@ -159,7 +159,7 @@ fn archive(root: &Path, text: &str, speaker: Option<&str>, guess: Option<(&str, 
         rusqlite::params![id, speaker, guess.map(|(n, _)| n), guess.map(|(_, s)| s)],
     )
     .expect("speaker");
-    id
+    LineId(id)
 }
 
 #[test]
@@ -545,7 +545,7 @@ fn every_turn_of_a_source_is_visible_to_a_correction_not_only_the_spine() {
         .source_turns("usb", 1000)
         .expect("source turns")
         .iter()
-        .map(|t| t.id)
+        .map(|t| t.id.0)
         .collect();
     assert!(
         ids.contains(&first) && ids.contains(&second),

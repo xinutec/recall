@@ -10,6 +10,7 @@ use axum::response::Response;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+use transcript::EditId;
 
 crate::statements! {
     /// The shown words under a span of a clip.
@@ -54,7 +55,8 @@ pub fn known_speaker_names(conn: &Connection) -> rusqlite::Result<SpeakerNames> 
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct Label {
-    pub id: i64,
+    #[ts(type = "number")]
+    pub id: EditId,
     pub text: String,
     pub speaker: Option<String>,
     pub language: Option<String>,
@@ -144,14 +146,14 @@ pub fn list_corrections(
                 words.push(text);
                 language = language.or(lang);
             }
-            let id = l.id.stored();
+            let id = l.id;
             Ok(Label {
                 id,
                 text: words.join(" "),
                 speaker: Some(l.name.as_str().to_owned()),
                 language,
                 start: Stamp::from(l.span.start()).to_string(),
-                audio_url: format!("/api/correction/{id}/audio"),
+                audio_url: format!("/api/correction/{}/audio", id.stored()),
             })
         })
         .collect()
@@ -174,9 +176,9 @@ pub fn correction_placement(
     conn: &Connection,
     ingest: &Connection,
     root: &std::path::Path,
-    id: i64,
+    id: EditId,
 ) -> rusqlite::Result<Option<(std::path::PathBuf, f64, f64)>> {
-    let Some(l) = labelled(conn)?.into_iter().find(|l| l.id.stored() == id) else {
+    let Some(l) = labelled(conn)?.into_iter().find(|l| l.id == id) else {
         return Ok(None);
     };
     let Some(clip) = crate::clips::by_id(ingest, l.clip).map_err(store_error)? else {
@@ -300,7 +302,7 @@ pub async fn corrections_route(
 pub async fn correction_audio_route(
     State(st): State<Arc<reads::State>>,
     asked: crate::webauth::Asked,
-    axum::extract::Path(id): axum::extract::Path<i64>,
+    axum::extract::Path(id): axum::extract::Path<EditId>,
     Query(q): Query<AudioQuery>,
 ) -> Response {
     let viewer = crate::webauth::viewer(asked);

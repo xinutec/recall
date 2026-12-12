@@ -2,6 +2,7 @@
 //! is unlistenable. Both fail silently.
 
 use recalld::audio::{self, Placement, SpanError};
+use recalld::line::{AudioSegmentId, LineId};
 use rusqlite::Connection;
 use std::path::PathBuf;
 
@@ -68,7 +69,9 @@ fn a_persons_short_line_gets_a_wide_window_so_it_is_listenable() {
         PERSON,
     );
 
-    let p = audio::placement(&conn, 10).expect("query").expect("found");
+    let p = audio::placement(&conn, LineId::from_stored(10))
+        .expect("query")
+        .expect("found");
     assert!(!p.precise);
     let (start, end) = audio::window_for(&p);
 
@@ -91,7 +94,9 @@ fn a_model_line_is_played_tight_so_it_cannot_pull_in_the_next_speaker() {
         &[],
     );
 
-    let p = audio::placement(&conn, 11).expect("query").expect("found");
+    let p = audio::placement(&conn, LineId::from_stored(11))
+        .expect("query")
+        .expect("found");
     assert!(p.precise);
     let (start, end) = audio::window_for(&p);
 
@@ -114,7 +119,9 @@ fn the_window_never_starts_before_the_file() {
         PERSON,
     );
 
-    let p = audio::placement(&conn, 14).expect("query").expect("found");
+    let p = audio::placement(&conn, LineId::from_stored(14))
+        .expect("query")
+        .expect("found");
     let (start, _) = audio::window_for(&p);
     assert!(start >= 0.0, "start {start}");
     assert!((start - 0.0).abs() < 1e-9);
@@ -130,8 +137,14 @@ fn a_turn_with_no_audio_segment_is_absent_not_an_error() {
     )
     .expect("orphan turn");
 
-    assert_eq!(audio::placement(&conn, 99).expect("query"), None);
-    assert_eq!(audio::placement(&conn, 1234).expect("query"), None);
+    assert_eq!(
+        audio::placement(&conn, LineId::from_stored(99)).expect("query"),
+        None
+    );
+    assert_eq!(
+        audio::placement(&conn, LineId::from_stored(1234)).expect("query"),
+        None
+    );
 }
 
 #[test]
@@ -140,14 +153,14 @@ fn a_span_across_two_recordings_is_refused_rather_than_spliced() {
     // would serve unrelated audio.
     let first = Placement {
         path: PathBuf::from("/archive/a.flac"),
-        audio_segment_id: 1,
+        audio_segment_id: AudioSegmentId::from_stored(1),
         start_s: 10.0,
         end_s: 12.0,
         precise: true,
     };
     let last = Placement {
         path: PathBuf::from("/archive/b.flac"),
-        audio_segment_id: 2,
+        audio_segment_id: AudioSegmentId::from_stored(2),
         start_s: 3.0,
         end_s: 5.0,
         precise: true,
@@ -163,14 +176,14 @@ fn a_span_across_two_recordings_is_refused_rather_than_spliced() {
 fn a_span_within_one_recording_runs_first_start_to_last_end() {
     let first = Placement {
         path: PathBuf::from("/archive/a.flac"),
-        audio_segment_id: 7,
+        audio_segment_id: AudioSegmentId::from_stored(7),
         start_s: 10.0,
         end_s: 12.0,
         precise: true,
     };
     let last = Placement {
         path: PathBuf::from("/archive/a.flac"),
-        audio_segment_id: 7,
+        audio_segment_id: AudioSegmentId::from_stored(7),
         start_s: 18.0,
         end_s: 20.0,
         precise: true,
@@ -195,7 +208,7 @@ fn a_caller_padding_widens_a_tight_turn_for_checking_its_words() {
     // Whisper's segment end is often early; played tight, the last word is cut.
     let p = Placement {
         path: PathBuf::from("/x.opus"),
-        audio_segment_id: 1,
+        audio_segment_id: AudioSegmentId::from_stored(1),
         start_s: 10.0,
         end_s: 13.0,
         precise: true,
