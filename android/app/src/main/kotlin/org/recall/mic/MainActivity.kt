@@ -58,7 +58,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -160,7 +163,7 @@ fun MicScreen(
     val connected by MicState.connected.collectAsStateWithLifecycle()
     val level by MicState.level.collectAsStateWithLifecycle()
 
-    // In MicState, which the notification shows too. Polled while the screen is open,
+    // In MicState, which the notification shows too. Polled while the screen exists,
     // and replaced only on a successful read, so a failed one does not blank the banner.
     val capture by MicState.capture.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -193,15 +196,20 @@ fun MicScreen(
         }
     }
 
-    // Which recorders are streaming, from Isis, polled every 1.5 s.
+    // Which recorders are streaming, from Isis, polled every 1.5 s while the screen is
+    // visible: an effect alone outlives it. The capture poll above does run on, since
+    // it arms the end warning.
     var devices by remember { mutableStateOf<List<SourceStatus>>(emptyList()) }
-    LaunchedEffect(controlHost) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(controlHost, lifecycleOwner) {
         if (controlHost.isBlank()) return@LaunchedEffect
         delay(500) // debounce, as above
-        while (true) {
-            // null: the request failed; keep the last list.
-            CaptureApi.sources(controlHost, Prefs.ingestToken(context))?.let { devices = it }
-            delay(1_500)
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                // null: the request failed; keep the last list.
+                CaptureApi.sources(controlHost, Prefs.ingestToken(context))?.let { devices = it }
+                delay(1_500)
+            }
         }
     }
 
