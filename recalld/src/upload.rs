@@ -318,17 +318,6 @@ pub fn created(
     }
 }
 
-/// For tests to state the zone they assert about.
-pub fn london_offset_hours(at: DateTime<Utc>) -> i32 {
-    use chrono::Offset;
-    London
-        .from_utc_datetime(&at.naive_utc())
-        .offset()
-        .fix()
-        .local_minus_utc()
-        / 3600
-}
-
 // --- HTTP -------------------------------------------------------------------
 
 use crate::{reads, route, work};

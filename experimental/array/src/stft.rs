@@ -7,9 +7,6 @@ use rustfft::num_complex::Complex;
 
 /// Samples per frame: 171 ms at 48 kHz.
 pub const FRAME: usize = 8192;
-/// Samples between frame starts.
-pub const HOP: usize = FRAME / 4;
-
 /// The squared windows of overlapping frames sum to this.
 const OVERLAP_SUM: f64 = 2.0;
 
@@ -20,11 +17,6 @@ fn window(frame: usize) -> Vec<f64> {
     (0..frame)
         .map(|n| (0.5 - 0.5 * (std::f64::consts::TAU * n as f64 / frame as f64).cos()).sqrt())
         .collect()
-}
-
-/// The sample a [`FRAME`]-long frame is centred on, in the input's own indices.
-pub fn centre(frame: usize) -> f64 {
-    (frame * HOP + FRAME / 2) as f64 - FRAME as f64
 }
 
 /// [`stft_with`] at [`FRAME`].

@@ -239,29 +239,29 @@ pub fn source_rows(conn: &Connection) -> rusqlite::Result<Vec<SourceRow>> {
 }
 
 /// The delivered-segment evidence of `rows`. An unreadable ingest plane gives
-/// none: the markers alone are still correct.
+/// none, and says so in the log: the markers alone are still correct.
 fn delivered_evidence(root: &std::path::Path, rows: &[SourceRow]) -> HashMap<String, Evidence> {
-    let Ok(conn) = crate::store::open(root) else {
-        return HashMap::new();
-    };
     let sources: Vec<transcript::SourceId> = rows
         .iter()
         .filter_map(|row| transcript::SourceId::parse(&row.id))
         .collect();
-    let Ok(rows) = crate::speech::liveness_of(&conn, &sources) else {
-        return HashMap::new();
-    };
-    rows.into_iter()
-        .map(|l| {
-            (
-                l.source.as_str().to_owned(),
-                Evidence {
-                    delivered: Some(l.delivered.utc()),
-                    speech: l.speech.map(|s| s.utc()),
-                },
-            )
-        })
-        .collect()
+    let read =
+        crate::store::open(root).and_then(|conn| crate::speech::liveness_of(&conn, &sources));
+    read.inspect_err(
+        |err| tracing::warn!(%err, "the sources are listed without what they delivered"),
+    )
+    .unwrap_or_default()
+    .into_iter()
+    .map(|l| {
+        (
+            l.source.as_str().to_owned(),
+            Evidence {
+                delivered: Some(l.delivered.utc()),
+                speech: l.speech.map(|s| s.utc()),
+            },
+        )
+    })
+    .collect()
 }
 
 /// One row of `GET /api/sources`.

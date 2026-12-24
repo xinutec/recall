@@ -731,15 +731,3 @@ fn forgetting_a_device_clears_its_beat_and_its_outbox_and_nothing_else() {
     let again = forget_device(&conn, "gone").expect("forget");
     assert_eq!((again.heartbeat, again.outbox), (false, false));
 }
-
-/// A cross-repo contract: Android's `Heartbeat.EVERY_MINUTES` and fleetwatch's
-/// thresholds (`xinutec-infra/plan/runner/src/recorders.rs`) are built to this
-/// number; a change moves all three.
-#[test]
-fn the_beat_cadence_is_the_one_the_phones_and_fleetwatch_were_built_to() {
-    assert_eq!(
-        recalld::devices::BEAT_EVERY_MINUTES,
-        60,
-        "changing this needs Heartbeat.EVERY_MINUTES and recall_mics.py changed with it"
-    );
-}

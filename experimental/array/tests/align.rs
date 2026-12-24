@@ -1,9 +1,14 @@
 //! The instrument, proved on signals whose answer is known.
 
-use array::align::{Frame, fit_drift, gcc_phat, gcc_phat_in};
+use array::align::{Frame, Peak, fit_drift, gcc_phat_in};
 use array::coherence::band_coherence;
 use rustfft::FftPlanner;
 use rustfft::num_complex::Complex;
+
+/// Over every frequency.
+fn gcc_phat(x: &[f32], y: &[f32], max_lag: usize) -> Option<Peak> {
+    gcc_phat_in(x, y, max_lag, (0.0, f64::INFINITY))
+}
 
 /// Deterministic white noise: an LCG, so a failing case reproduces.
 fn noise(len: usize, seed: u64) -> Vec<f32> {

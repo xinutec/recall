@@ -72,20 +72,6 @@ where
     parse_utc(&raw).ok_or_else(|| serde::de::Error::custom(format!("not an instant: {raw}")))
 }
 
-/// [`de`] for an optional field.
-pub fn de_opt<'de, D>(deserializer: D) -> Result<Option<DateTime<Utc>>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    use serde::Deserialize as _;
-    match Option::<String>::deserialize(deserializer)? {
-        None => Ok(None),
-        Some(text) => parse_utc(&text)
-            .map(Some)
-            .ok_or_else(|| serde::de::Error::custom(format!("not an instant: {text}"))),
-    }
-}
-
 /// An instant in the stored spelling.
 ///
 /// Built only from a real instant, so a writer taking one cannot be handed a

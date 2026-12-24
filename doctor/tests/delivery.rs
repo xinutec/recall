@@ -46,6 +46,16 @@ fn no_uploader_state_reports_nothing_at_all() {
 }
 
 #[test]
+fn a_state_that_cannot_be_read_is_not_a_quiet_uploader() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("upload-state.sqlite"), [7_u8; 4096]).unwrap();
+    let checks = delivery_checks(dir.path(), Utc::now());
+    let complete = find(&checks, "delivery complete");
+    assert_eq!(complete.verdict, Verdict::Fail);
+    assert!(complete.observed.contains("cannot be read"), "{complete:?}");
+}
+
+#[test]
 fn a_delivered_segment_is_not_a_backlog() {
     let dir = tempfile::tempdir().unwrap();
     segment(dir.path(), "usb", "usb-20260908T191122.flac", 120);

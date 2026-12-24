@@ -4,13 +4,21 @@ use audiocore::live_tier::Heard;
 use doctor::check::Verdict;
 use doctor::deaf::deaf_check;
 
+fn heard(source: &str, delivered_s: f64, speech_s: f64) -> Heard {
+    Heard {
+        source: source.to_owned(),
+        delivered_s,
+        speech_s,
+    }
+}
+
 /// Measured: four mics, the same minutes, one room.
 fn measured() -> Vec<Heard> {
     vec![
-        Heard::new("usb", 300.0, 54.2 * 5.0),
-        Heard::new("iphone11", 300.0, 53.8 * 5.0),
-        Heard::new("oneplus6t", 300.0, 43.3 * 5.0),
-        Heard::new("pixel5", 300.0, 0.0),
+        heard("usb", 300.0, 54.2 * 5.0),
+        heard("iphone11", 300.0, 53.8 * 5.0),
+        heard("oneplus6t", 300.0, 43.3 * 5.0),
+        heard("pixel5", 300.0, 0.0),
     ]
 }
 
@@ -36,10 +44,10 @@ fn the_one_mic_hearing_nothing_while_three_hear_a_conversation_is_named() {
 #[test]
 fn a_quiet_house_is_not_a_broken_microphone() {
     let quiet = vec![
-        Heard::new("usb", 300.0, 0.0),
-        Heard::new("iphone11", 300.0, 0.0),
-        Heard::new("oneplus6t", 300.0, 0.0),
-        Heard::new("pixel5", 300.0, 0.0),
+        heard("usb", 300.0, 0.0),
+        heard("iphone11", 300.0, 0.0),
+        heard("oneplus6t", 300.0, 0.0),
+        heard("pixel5", 300.0, 0.0),
     ];
 
     let check = deaf_check(&quiet);
@@ -55,9 +63,9 @@ fn a_quiet_house_is_not_a_broken_microphone() {
 #[test]
 fn a_source_that_delivered_nothing_is_not_accused_of_deafness() {
     let check = deaf_check(&[
-        Heard::new("usb", 300.0, 54.2 * 5.0),
-        Heard::new("iphone11", 300.0, 53.8 * 5.0),
-        Heard::new("oneplus6t", 300.0, 43.3 * 5.0),
+        heard("usb", 300.0, 54.2 * 5.0),
+        heard("iphone11", 300.0, 53.8 * 5.0),
+        heard("oneplus6t", 300.0, 43.3 * 5.0),
     ]);
 
     assert_eq!(check.verdict, Verdict::Pass);
@@ -67,10 +75,7 @@ fn a_source_that_delivered_nothing_is_not_accused_of_deafness() {
 /// With one peer, either could be the odd one out.
 #[test]
 fn one_peer_hearing_speech_is_not_enough_to_accuse_another() {
-    let check = deaf_check(&[
-        Heard::new("usb", 300.0, 54.2 * 5.0),
-        Heard::new("pixel5", 300.0, 0.0),
-    ]);
+    let check = deaf_check(&[heard("usb", 300.0, 54.2 * 5.0), heard("pixel5", 300.0, 0.0)]);
 
     assert_eq!(check.verdict, Verdict::Skip);
 }
@@ -79,10 +84,10 @@ fn one_peer_hearing_speech_is_not_enough_to_accuse_another() {
 #[test]
 fn a_trace_of_sound_in_the_peers_is_not_a_conversation() {
     let check = deaf_check(&[
-        Heard::new("usb", 300.0, 1.0),
-        Heard::new("iphone11", 300.0, 1.5),
-        Heard::new("oneplus6t", 300.0, 0.5),
-        Heard::new("pixel5", 300.0, 0.0),
+        heard("usb", 300.0, 1.0),
+        heard("iphone11", 300.0, 1.5),
+        heard("oneplus6t", 300.0, 0.5),
+        heard("pixel5", 300.0, 0.0),
     ]);
 
     assert_eq!(check.verdict, Verdict::Skip);
@@ -92,10 +97,10 @@ fn a_trace_of_sound_in_the_peers_is_not_a_conversation() {
 #[test]
 fn the_macs_own_mic_going_silent_is_caught_the_same_way() {
     let check = deaf_check(&[
-        Heard::new("usb", 360.0, 0.0),
-        Heard::new("iphone11", 360.0, 50.0 * 6.0),
-        Heard::new("oneplus6t", 360.0, 44.0 * 6.0),
-        Heard::new("pixel5", 360.0, 47.0 * 6.0),
+        heard("usb", 360.0, 0.0),
+        heard("iphone11", 360.0, 50.0 * 6.0),
+        heard("oneplus6t", 360.0, 44.0 * 6.0),
+        heard("pixel5", 360.0, 47.0 * 6.0),
     ]);
 
     assert_eq!(check.verdict, Verdict::Warn);
@@ -106,10 +111,10 @@ fn the_macs_own_mic_going_silent_is_caught_the_same_way() {
 fn the_label_is_stable_whichever_mic_is_deaf() {
     let a = deaf_check(&measured());
     let b = deaf_check(&[
-        Heard::new("usb", 300.0, 0.0),
-        Heard::new("iphone11", 300.0, 53.8 * 5.0),
-        Heard::new("oneplus6t", 300.0, 43.3 * 5.0),
-        Heard::new("pixel5", 300.0, 47.0 * 5.0),
+        heard("usb", 300.0, 0.0),
+        heard("iphone11", 300.0, 53.8 * 5.0),
+        heard("oneplus6t", 300.0, 43.3 * 5.0),
+        heard("pixel5", 300.0, 47.0 * 5.0),
     ]);
 
     assert_eq!(a.label, b.label);
@@ -123,11 +128,11 @@ fn the_real_2026_09_10_measurement_names_pixel5() {
     let heard = vec![
         // Phones close segments at 59.993 s; a round 60 here would hide a
         // floor set at exactly 60.
-        Heard::new("iphone11", 59.993, 25.3),
-        Heard::new("oneplus6t", 59.993, 22.8),
-        Heard::new("pixel9", 59.993, 21.8),
-        Heard::new("usb", 60.0, 20.9),
-        Heard::new("pixel5", 59.993, 0.0),
+        heard("iphone11", 59.993, 25.3),
+        heard("oneplus6t", 59.993, 22.8),
+        heard("pixel9", 59.993, 21.8),
+        heard("usb", 60.0, 20.9),
+        heard("pixel5", 59.993, 0.0),
     ];
 
     let check = deaf_check(&heard);
@@ -142,10 +147,10 @@ fn the_real_2026_09_10_measurement_names_pixel5() {
 #[test]
 fn half_a_segment_is_still_too_little_to_judge() {
     let check = deaf_check(&[
-        Heard::new("iphone11", 30.0, 12.0),
-        Heard::new("oneplus6t", 30.0, 11.0),
-        Heard::new("usb", 30.0, 10.0),
-        Heard::new("pixel5", 30.0, 0.0),
+        heard("iphone11", 30.0, 12.0),
+        heard("oneplus6t", 30.0, 11.0),
+        heard("usb", 30.0, 10.0),
+        heard("pixel5", 30.0, 0.0),
     ]);
 
     assert_eq!(check.verdict, Verdict::Skip, "{}", check.observed);

@@ -47,7 +47,7 @@ class HeartbeatTest {
 
     @Test
     fun `the cadence matches what the grader was told to expect`() {
-        // recalld::devices::BEAT_EVERY_MINUTES.
+        // xinutec-infra's plan/runner/src/recorders.rs.
         assertEquals(60L, Heartbeat.EVERY_MINUTES)
     }
 

@@ -17,6 +17,9 @@ const _: () = assert!(OPEN_GRACE_MINUTES < WARN_MINUTES);
 const FAIL_HOURS: i64 = 6;
 const CONFLICTS_NAMED: usize = 3;
 
+/// The backlog's check, and what stands in for it when there is no knowing.
+const COMPLETE: &str = "delivery complete";
+
 /// The filenames the uploader has handled (conflicts and minutes deleted on
 /// the server included), and the conflicts.
 fn uploader_state(state: &Path) -> rusqlite::Result<(BTreeSet<String>, Vec<String>)> {
@@ -101,8 +104,13 @@ pub fn delivery_checks(out: &Path, now: DateTime<Utc>) -> Vec<Check> {
     if !state.exists() {
         return Vec::new();
     }
-    let Ok((handled, conflicts)) = uploader_state(&state) else {
-        return Vec::new();
+    let (handled, conflicts) = match uploader_state(&state) {
+        Ok(read) => read,
+        Err(err) => {
+            let observed = format!("upload-state.sqlite cannot be read: {err}");
+            let expected = "the uploader's state readable".to_owned();
+            return vec![check("sync", COMPLETE, Verdict::Fail, observed, expected).build()];
+        }
     };
     let backlog = undelivered(out, &handled, now);
 
@@ -134,7 +142,7 @@ pub fn delivery_checks(out: &Path, now: DateTime<Utc>) -> Vec<Check> {
     vec![
         check(
             "sync",
-            "delivery complete",
+            COMPLETE,
             verdict,
             if backlog.is_empty() {
                 "every closed segment delivered and verified".to_owned()

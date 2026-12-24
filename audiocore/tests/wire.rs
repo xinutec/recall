@@ -71,7 +71,14 @@ fn live_health_writes_what_recalld_sent() {
 #[test]
 fn heard_writes_what_recalld_sent() {
     let heard = round_trips::<Vec<Heard>>("heard.json");
-    assert_eq!(heard[1], Heard::new("usb", 300.0, 0.0));
+    assert_eq!(
+        heard[1],
+        Heard {
+            source: "usb".into(),
+            delivered_s: 300.0,
+            speech_s: 0.0
+        }
+    );
     assert!((heard[0].per_minute() - 126.5 * 60.0 / 299.965).abs() < 1e-9);
 }
 

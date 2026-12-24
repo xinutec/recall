@@ -93,11 +93,11 @@ fn writer() -> &'static Slot {
     })
 }
 
-/// Write the pulse on the calling thread and report whether it landed. For
-/// tests; the agent uses [`stamp_pulse`].
+/// Write the pulse on the calling thread and report whether it landed.
 ///
 /// # Errors
 /// Whatever the filesystem said.
+// dev-lint: allow-test-only the agent's own write, where a test can wait for it
 pub fn stamp_now(path: &Path, started: DateTime<Utc>, rows: usize) -> std::io::Result<()> {
     write_atomically(path, &body(started, Utc::now(), rows))
 }

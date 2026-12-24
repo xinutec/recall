@@ -566,14 +566,21 @@ pub struct Recorders {
 }
 
 impl Recorders {
-    /// Whose recorder presented `authorization`: its source's owner.
-    fn owner_of(&self, authorization: Option<&str>) -> Option<String> {
-        let bearer = authorization?.strip_prefix("Bearer ")?;
-        let source = self.tokens.source_of(bearer)?;
-        let meaning = crate::reads::open(&self.root).ok()?;
-        crate::owners::owner_of_source(&meaning, source)
-            .ok()
-            .flatten()
+    /// Whose recorder presented `authorization`: its source's owner. `Err` is the
+    /// answer when the database could not say: a 500, which a recorder tries again,
+    /// where a 401 would tell its owner to sign in.
+    async fn owner_of(&self, authorization: Option<&str>) -> Result<Option<String>, Response> {
+        let source = authorization
+            .and_then(|a| a.strip_prefix("Bearer "))
+            .and_then(|bearer| self.tokens.source_of(bearer));
+        let Some(source) = source.map(str::to_owned) else {
+            return Ok(None);
+        };
+        let root = self.root.clone();
+        crate::route::blocking("a recorder's owner", move || {
+            crate::owners::owner_of_source(&crate::reads::open(&root)?, &source)
+        })
+        .await
     }
 }
 
@@ -625,15 +632,21 @@ pub async fn gate(
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok());
     // A recorder's own token speaks for whoever owns its source.
-    let recorder = || {
-        st.recorders
-            .as_ref()
-            .and_then(|r| r.owner_of(authorization))
+    let recorder = async || match &st.recorders {
+        Some(recorders) => recorders.owner_of(authorization).await,
+        None => Ok(None),
     };
     if !requires_session(&method, &path) {
         // Open to a device, but whoever asks still sees only theirs: the
         // signed-in person, else the recorder's owner, else nobody's.
-        if let Some(user_id) = session.map(|s| s.user_id).or_else(recorder) {
+        let viewer = match session {
+            Some(session) => Some(session.user_id),
+            None => match recorder().await {
+                Ok(owner) => owner,
+                Err(fault) => return fault,
+            },
+        };
+        if let Some(user_id) = viewer {
             request.extensions_mut().insert(Viewer { user_id });
         }
         return next.run(request).await;
@@ -642,11 +655,15 @@ pub async fn gate(
         let auth = headers
             .get(header::AUTHORIZATION)
             .and_then(|v| v.to_str().ok());
-        if (accepts_device_token(&method, &path) || recorder_reads(&method, &path))
-            && let Some(user_id) = recorder()
-        {
-            request.extensions_mut().insert(Viewer { user_id });
-            return next.run(request).await;
+        if accepts_device_token(&method, &path) || recorder_reads(&method, &path) {
+            match recorder().await {
+                Ok(Some(user_id)) => {
+                    request.extensions_mut().insert(Viewer { user_id });
+                    return next.run(request).await;
+                }
+                Ok(None) => {}
+                Err(fault) => return fault,
+            }
         }
         if st.cfg.presents_device_token(&method, &path, auth) {
             // The shared token names no person: it speaks for the one person

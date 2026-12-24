@@ -515,6 +515,7 @@ impl Api {
     ///
     /// # Errors
     /// As [`Api::correct`]; a name already used is a 409.
+    // dev-lint: allow-test-only a session's tags have to exist first, and the web app makes them
     pub fn create_tag(&self, name: &str, color: &str, description: &str) -> Result<Tag, Error> {
         let response = self
             .signed(self.agent.post(&format!("{}/api/tags", self.base)))

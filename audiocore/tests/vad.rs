@@ -5,9 +5,15 @@
 //! `dialogue-*` is machine-read invented text (see tests/fixtures/speech/README.md).
 
 use audiocore::vad::{
-    Detector, RATE, Splitter, Stream, WINDOW, Windows, detection_gain, regions_from_probabilities,
+    Detector, Error, RATE, Region, Splitter, Stream, WINDOW, Windows, detection_gain,
+    regions_from_probabilities,
 };
 use std::path::Path;
+
+/// Seconds of speech in a stored segment.
+fn speech_seconds(d: &mut Detector, path: &Path) -> Result<f64, Error> {
+    Ok(d.speech_regions(path)?.iter().map(Region::seconds).sum())
+}
 
 #[test]
 fn silence_is_not_speech() {
@@ -25,7 +31,7 @@ fn real_speech_is_mostly_speech() {
         eprintln!("skipping real_speech_is_mostly_speech: fixture absent");
         return;
     }
-    let seconds = d.speech_seconds(path).expect("detect");
+    let seconds = speech_seconds(&mut d, path).expect("detect");
     // The fixture is 31.5 s of dialogue with pauses: most of it is speech,
     // and a detector reporting nearly all or nearly none is broken.
     assert!(
@@ -43,7 +49,7 @@ fn a_second_language_is_not_a_special_case() {
         eprintln!("skipping a_second_language_is_not_a_special_case: fixture absent");
         return;
     }
-    let seconds = d.speech_seconds(path).expect("detect");
+    let seconds = speech_seconds(&mut d, path).expect("detect");
     assert!(seconds > 4.0, "Dutch speech read as {seconds}s");
 }
 
@@ -52,7 +58,7 @@ fn an_undecodable_segment_is_an_error_not_zero_speech() {
     // "We could not look" must never be recorded as "nobody spoke".
     let mut d = Detector::load().expect("model");
     let missing = Path::new("../tests/fixtures/speech/does-not-exist.flac");
-    assert!(d.speech_seconds(missing).is_err());
+    assert!(speech_seconds(&mut d, missing).is_err());
 }
 
 #[test]
@@ -134,7 +140,7 @@ fn committed_public_domain_speech_is_detected_everywhere() {
     let mut detector = Detector::load().expect("model");
     let path = Path::new("../tests/fixtures/speech/public-domain-en.flac");
     assert!(path.exists(), "the committed fixture must not vanish");
-    let seconds = detector.speech_seconds(path).expect("detect");
+    let seconds = speech_seconds(&mut detector, path).expect("detect");
     assert!(
         seconds > 25.0 && seconds < 48.0,
         "speech seconds {seconds} outside the plausible band for a 48 s reading"

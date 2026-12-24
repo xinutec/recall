@@ -34,15 +34,6 @@ pub struct Heard {
 }
 
 impl Heard {
-    #[must_use]
-    pub fn new(source: &str, delivered_s: f64, speech_s: f64) -> Self {
-        Self {
-            source: source.to_owned(),
-            delivered_s,
-            speech_s,
-        }
-    }
-
     /// Speech per minute of delivered audio; zero if nothing was delivered.
     #[must_use]
     pub fn per_minute(&self) -> f64 {

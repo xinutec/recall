@@ -1,9 +1,8 @@
 //! Uploading a meeting recording.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Offset as _, Utc};
 use recalld::upload::{
-    Media, deliver, is_supported, london_offset_hours, meeting_id, register, started_at,
-    stored_path, suffix_of,
+    Media, deliver, is_supported, meeting_id, register, started_at, stored_path, suffix_of,
 };
 use rusqlite::Connection;
 use transcript::SourceId;
@@ -12,6 +11,11 @@ fn at(iso: &str) -> DateTime<Utc> {
     DateTime::parse_from_rfc3339(iso)
         .expect("iso")
         .with_timezone(&Utc)
+}
+
+fn london_offset_hours(at: DateTime<Utc>) -> i32 {
+    let there = at.with_timezone(&chrono_tz::Europe::London);
+    there.offset().fix().local_minus_utc() / 3600
 }
 
 #[test]
@@ -878,6 +882,30 @@ async fn a_recorders_upload_is_its_owners() {
         })
         .expect("the session");
     assert_eq!(owner.as_deref(), Some("a"));
+}
+
+/// A 401 tells a phone's owner to sign in again; a 500 is tried again later. A
+/// database that cannot say whose recorder this is, is the second.
+#[tokio::test]
+async fn a_recorder_whose_owner_cannot_be_read_is_not_refused() {
+    let dir = scratch();
+    let app = gated_for(dir.path(), &["a", "b"], None, Some("phone-a token-a\n"));
+    let ask = |token: &str| {
+        let request = Request::post("/api/sessions")
+            .header("authorization", format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap();
+        let app = app.clone();
+        async move { app.oneshot(request).await.expect("call").status() }
+    };
+    assert_eq!(ask("token-a").await, 401, "a recorder nobody has claimed");
+
+    for file in ["recall.sqlite", "recall.sqlite-wal", "recall.sqlite-shm"] {
+        let _ = std::fs::remove_file(dir.path().join(file));
+    }
+    std::fs::write(dir.path().join("recall.sqlite"), [7_u8; 4096]).expect("break it");
+    assert_eq!(ask("token-a").await, 500);
+    assert_eq!(ask("no-such-token").await, 401, "which asks no database");
 }
 
 /// A phone's meeting can carry its owner's tags, by id: each is added to the

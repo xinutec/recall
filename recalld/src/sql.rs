@@ -113,6 +113,7 @@ pub fn source_id(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<tran
 
 /// Every module's statements, by module name; the schema test also checks
 /// that each module with a `statements!` block is here.
+// dev-lint: allow-test-only every statement there is, for the schema test to prepare
 pub const ALL: &[(&str, &[Sql])] = &[
     ("audio", crate::audio::STATEMENTS),
     ("capture", crate::capture::STATEMENTS),

@@ -4,7 +4,12 @@
 
 use array::mwf::{Covariances, filter};
 use array::resample::onto;
-use array::stft::{FRAME, centre, istft, stft};
+use array::stft::{FRAME, istft, stft};
+
+/// The sample a frame is centred on, in the input's own indices.
+fn centre(frame: usize) -> f64 {
+    (frame * (FRAME / 4) + FRAME / 2) as f64 - FRAME as f64
+}
 
 fn noise(len: usize, seed: u64) -> Vec<f32> {
     let mut s = seed;

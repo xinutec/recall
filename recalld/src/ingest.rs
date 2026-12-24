@@ -172,9 +172,8 @@ fn store_segment(
         // is durable without a row: ask for a retry, which heals it.
         match store::lookup(&conn, filename) {
             Ok(Some(existing)) if existing.sha256 == sha256 => {}
-            _ => {
-                return fault("ingest row insert", &err, "bookkeeping failed");
-            }
+            Ok(_) => return fault("ingest row insert", &err, "bookkeeping failed"),
+            Err(err) => return fault("ingest row lookup", &err, "bookkeeping failed"),
         }
     }
     receipt(&sha256, body.len())

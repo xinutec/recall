@@ -8,6 +8,34 @@ use audiocore::decode;
 use clap::Parser;
 use std::path::Path;
 
+/// A segment's native sample rate and channel count. A live segment's header
+/// has no duration: decode and count bytes.
+fn stream_shape(path: &Path) -> Option<(i64, i64)> {
+    let out = std::process::Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "a:0",
+            "-of",
+            "default=noprint_wrappers=1:nokey=1",
+            "-show_entries",
+            "stream=sample_rate,channels",
+        ])
+        .arg(path)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut lines = text.split_whitespace();
+    // Order follows the -show_entries list above.
+    let rate: i64 = lines.next()?.parse().ok()?;
+    let channels: i64 = lines.next()?.parse().ok()?;
+    Some((rate, channels))
+}
+
 fn longest_run(x: &[i16], limit: i16) -> usize {
     let (mut best, mut run) = (0usize, 0usize);
     for &s in x {
@@ -41,7 +69,7 @@ fn main() {
     for arg in Cli::parse().files {
         let path = Path::new(&arg);
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let Some((native_rate, _)) = decode::stream_shape(path) else {
+        let Some((native_rate, _)) = stream_shape(path) else {
             println!("{name}: unreadable");
             continue;
         };

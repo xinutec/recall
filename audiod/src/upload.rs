@@ -65,11 +65,14 @@ fn open_state(root: &Path) -> rusqlite::Result<rusqlite::Connection> {
     Ok(conn)
 }
 
-fn already_handled(conn: &rusqlite::Connection, filename: &str) -> bool {
-    let hit = |sql: &str| conn.query_row(sql, [filename], |_| Ok(())).is_ok();
-    hit("SELECT 1 FROM uploads WHERE filename = ?1")
-        || hit("SELECT 1 FROM conflicts WHERE filename = ?1")
-        || hit("SELECT 1 FROM gone WHERE filename = ?1")
+fn already_handled(conn: &rusqlite::Connection, filename: &str) -> rusqlite::Result<bool> {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM uploads WHERE filename = ?1)
+             OR EXISTS (SELECT 1 FROM conflicts WHERE filename = ?1)
+             OR EXISTS (SELECT 1 FROM gone WHERE filename = ?1)",
+        [filename],
+        |row| row.get(0),
+    )
 }
 
 // --- the pass ------------------------------------------------------------------------
@@ -201,8 +204,15 @@ pub fn run_pass(config: &Config) -> PassSummary {
         {
             break;
         }
-        if already_handled(&conn, &candidate.filename) {
-            continue;
+        match already_handled(&conn, &candidate.filename) {
+            Ok(true) => continue,
+            Ok(false) => {}
+            Err(err) => {
+                // The state answers for every file alike: the next pass asks again.
+                tracing::error!(%err, "upload state unreadable");
+                summary.failed += 1;
+                break;
+            }
         }
         match deliver(config, &candidate, &agent) {
             Delivery::Verified { sha256, bytes } => {

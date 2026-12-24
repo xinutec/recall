@@ -231,14 +231,6 @@ impl Detector {
         }
         self.regions(&decode::to_f32(&pcm))
     }
-
-    /// Seconds of speech in a stored segment of any container.
-    ///
-    /// # Errors
-    /// As [`Detector::speech_regions`].
-    pub fn speech_seconds(&mut self, path: &Path) -> Result<f64, Error> {
-        Ok(self.speech_regions(path)?.iter().map(Region::seconds).sum())
-    }
 }
 
 /// Every speech region in a finished array of probabilities ([`Splitter`]'s

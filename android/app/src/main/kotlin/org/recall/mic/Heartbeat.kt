@@ -24,8 +24,8 @@ import java.time.format.DateTimeFormatter
 object Heartbeat {
     private const val TIMEOUT_MS = 8000
 
-    /** How often to beat; equal to `recalld::devices::BEAT_EVERY_MINUTES`, which the
-     * grader's thresholds are multiples of. */
+    /** How often to beat. The grader's thresholds are built to it
+     * (xinutec-infra's plan/runner/src/recorders.rs). */
     const val EVERY_MINUTES = 60L
 
     /** First retry after a failed beat; doubles per failure up to [EVERY_MINUTES]. */

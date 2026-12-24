@@ -15,13 +15,8 @@ pub struct Peak {
     pub strength: f64,
 }
 
-/// The delay of `y` behind `x` within ±`max_lag` samples, over every
-/// frequency; `None` for empty input.
-pub fn gcc_phat(x: &[f32], y: &[f32], max_lag: usize) -> Option<Peak> {
-    gcc_phat_in(x, y, max_lag, (0.0, f64::INFINITY))
-}
-
-/// [`gcc_phat`] over the frequencies in `band` (Hz) only. The phase transform
+/// The delay of `y` behind `x` within ±`max_lag` samples, over the frequencies in
+/// `band` (Hz) only; `None` for empty input. The phase transform
 /// weighs every frequency alike, so a room's hum or hiss outside the speech
 /// band would otherwise outvote the speech.
 pub fn gcc_phat_in(x: &[f32], y: &[f32], max_lag: usize, band: (f64, f64)) -> Option<Peak> {
