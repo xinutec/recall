@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.time.Instant
 
 class SegmentWriterTest {
@@ -74,5 +75,27 @@ class SegmentWriterTest {
         writer.offer(second, second.size)
         writer.close()
         assertEquals(1, announced)
+    }
+
+    @Test
+    fun `a segment that cannot be put in place is said, not announced`() {
+        // A directory holds the segment's name, so the rename is refused.
+        File(SegmentStore.root(tmp.root), "pixel5-20260905T120000.phone.flac").mkdirs()
+        val failures = mutableListOf<String>()
+        var announced = 0
+        val writer =
+            SegmentWriter(
+                tmp.root,
+                "pixel5",
+                now = { Instant.parse("2026-09-05T12:00:00Z") },
+                onFailure = { failures += it },
+                onSegmentClosed = { announced += 1 },
+            )
+        writer.start()
+        val second = ByteArray(96_000) { 1 }
+        writer.offer(second, second.size)
+        writer.close()
+        assertEquals(0, announced)
+        assertEquals(1, failures.size)
     }
 }

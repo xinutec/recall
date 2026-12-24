@@ -40,9 +40,7 @@ class BootReceiver : BroadcastReceiver() {
                 promptToResume(context)
             }
 
-            BootAction.NOTHING -> {
-                Unit
-            }
+            BootAction.NOTHING -> {}
         }
     }
 

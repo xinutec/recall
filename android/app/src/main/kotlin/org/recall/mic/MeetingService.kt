@@ -133,7 +133,7 @@ class MeetingService : Service() {
             rec
         }.getOrElse {
             Log.w(TAG, "recorder on source $source failed: ${it.message}")
-            runCatching { rec.release() }
+            val _ = runCatching { rec.release() }
             null
         }
     }
@@ -155,7 +155,9 @@ class MeetingService : Service() {
         // stop() throws when no frame was recorded; the file is then empty.
         val kept =
             synchronized(recorderLock) {
-                runCatching { rec.stop() }.isSuccess.also { runCatching { rec.release() } }
+                val stopped = runCatching { rec.stop() }.isSuccess
+                val _ = runCatching { rec.release() }
+                stopped
             }
         releaseWakeLock()
         MeetingState.setRecording(false)
@@ -269,7 +271,7 @@ class MeetingService : Service() {
     }
 
     private fun releaseWakeLock() {
-        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+        val _ = runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
     }
 
     companion object {

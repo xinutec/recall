@@ -153,7 +153,7 @@ object Flac {
             }
             if (best == null || bits < best.bits) best = Rice(po, parameters, bits)
         }
-        return best!!
+        return checkNotNull(best) { "order $order is below $n, so one partition always fits" }
     }
 
     private fun residual(x: IntArray, i: Int, order: Int): Int =

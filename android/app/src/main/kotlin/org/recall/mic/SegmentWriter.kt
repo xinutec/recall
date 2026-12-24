@@ -76,7 +76,11 @@ class SegmentWriter(
         } catch (e: Exception) {
             onFailure("segment writer failed: ${e.message}")
         } finally {
-            runCatching { finishSegment() }
+            try {
+                finishSegment()
+            } catch (e: Exception) {
+                onFailure("the last segment could not be finished: ${e.message}")
+            }
         }
     }
 
@@ -121,6 +125,8 @@ class SegmentWriter(
             target.delete()
         } else if (target.renameTo(File(SegmentStore.root(base), target.name))) {
             onSegmentClosed()
+        } else {
+            onFailure("${target.name} could not be moved out of open/; the next start retries")
         }
         written = 0
     }

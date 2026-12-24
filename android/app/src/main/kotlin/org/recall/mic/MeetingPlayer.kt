@@ -40,17 +40,17 @@ object MeetingPlayer {
     }
 
     fun pause() {
-        runCatching { player?.pause() }
+        val _ = runCatching { player?.pause() }
         _playing.value = false
     }
 
     fun resume() {
-        runCatching { player?.start() }
+        val _ = runCatching { player?.start() }
         _playing.value = player?.isPlaying == true
     }
 
     fun seekTo(ms: Long) {
-        runCatching { player?.seekTo(ms.toInt()) }
+        val _ = runCatching { player?.seekTo(ms.toInt()) }
     }
 
     /** The playback position, in ms. */
@@ -58,7 +58,7 @@ object MeetingPlayer {
         runCatching { player?.currentPosition?.toLong() ?: 0L }.getOrDefault(0L)
 
     fun stop() {
-        runCatching { player?.release() }
+        val _ = runCatching { player?.release() }
         player = null
         _file.value = null
         _playing.value = false
@@ -84,7 +84,7 @@ object MeetingPlayer {
             }.isSuccess
         if (!ok) {
             Log.w(TAG, "could not play ${target.name}")
-            runCatching { mp.release() }
+            val _ = runCatching { mp.release() }
             MeetingState.setError("That recording couldn't be played.")
             return
         }

@@ -122,7 +122,7 @@ object MeetingLibrary {
             Log.w(TAG, "could not read the length of ${file.name}: ${e.message}")
             0L
         } finally {
-            runCatching { probe.release() }
+            val _ = runCatching { probe.release() }
         }
     }
 }

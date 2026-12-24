@@ -2,6 +2,7 @@ package org.recall.mic
 
 import android.content.Context
 import android.os.Environment
+import android.util.Log
 import java.io.File
 import java.time.Instant
 import java.time.LocalDateTime
@@ -59,6 +60,7 @@ object MeetingQueue {
      * never takes a note for a recording. */
     const val FAILURE_SUFFIX = ".failure"
     const val TAGS_SUFFIX = ".tags"
+    private const val TAG = "MeetingQueue"
     private const val DIR = "meetings"
     private const val OUTBOX = "outbox"
     private const val UPLOADED = "uploaded"
@@ -189,10 +191,11 @@ object MeetingQueue {
     /** Why the last delivery of [audio] failed, written beside it. */
     fun noteFailure(audio: File, reason: String) {
         runCatching { failureFile(audio).writeText(reason) }
+            .onFailure { Log.w(TAG, "could not note why ${audio.name} failed: ${it.message}") }
     }
 
     fun clearFailure(audio: File) {
-        runCatching { failureFile(audio).delete() }
+        failureFile(audio).delete()
     }
 
     /** The noted reason, or null if the last attempt succeeded or none has been made. */

@@ -77,7 +77,7 @@ class StreamService : Service() {
     override fun onDestroy() {
         running = false
         // Close unblocks a stalled write; interrupt, a sleep.
-        runCatching { activeSocket?.close() }
+        val _ = runCatching { activeSocket?.close() }
         worker?.interrupt()
         beater?.interrupt()
         worker?.join(JOIN_TIMEOUT_MS)
@@ -178,10 +178,10 @@ class StreamService : Service() {
                 } finally {
                     MicState.setConnected(false)
                     releaseWakeLock()
-                    runCatching { record?.stop() }
-                    runCatching { record?.release() }
+                    val _ = runCatching { record?.stop() }
+                    val _ = runCatching { record?.release() }
                     MicHandover.released()
-                    runCatching { segments?.close() }
+                    val _ = runCatching { segments?.close() }
                     if (segments != null) SegmentUpload.enqueue(this)
                 }
             }
@@ -333,7 +333,7 @@ class StreamService : Service() {
                     setNotification(
                         if (quiet) {
                             quietText(
-                                cap?.desiredWindow()?.spell(),
+                                cap.desiredWindow()?.spell(),
                             )
                         } else {
                             "Waiting for recall host"
@@ -345,12 +345,12 @@ class StreamService : Service() {
                 activeSocket = null
                 MicState.setConnected(false)
                 releaseWakeLock()
-                runCatching { record?.stop() }
-                runCatching { record?.release() }
+                val _ = runCatching { record?.stop() }
+                val _ = runCatching { record?.release() }
                 // After the release, never before.
                 MicHandover.released()
-                runCatching { socket?.close() }
-                runCatching { segments?.close() }
+                val _ = runCatching { socket?.close() }
+                val _ = runCatching { segments?.close() }
                 if (segments != null) SegmentUpload.enqueue(this)
             }
             // No wakelock: the CPU may sleep between attempts (longer in doze).
@@ -438,8 +438,9 @@ class StreamService : Service() {
                 NotificationManager.IMPORTANCE_LOW,
             ),
         )
-        lastNotificationText = "Starting…"
-        val notification = buildNotification(lastNotificationText!!)
+        val starting = "Starting…"
+        lastNotificationText = starting
+        val notification = buildNotification(starting)
         return runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(
@@ -489,7 +490,7 @@ class StreamService : Service() {
     }
 
     private fun releaseWakeLock() {
-        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+        val _ = runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
     }
 
     companion object {

@@ -479,9 +479,7 @@ private fun CaptureBanner(capture: CaptureState?, now: Instant, onPress: Press) 
                             ) { Text("Unpause") }
                         }
 
-                        else -> {
-                            Unit
-                        }
+                        else -> {}
                     }
                     OutlinedButton(
                         onClick = { onPress("Stop", CaptureApi::stop) },
