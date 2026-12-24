@@ -14,7 +14,7 @@ cd "$(dirname "$0")"
 
 # name | LAN | VPN (nixos-config/network.nix) | adb serial (for the mDNS fallback)
 PHONES=(
-  "pixel9|192.168.1.253:5555|10.100.0.12:5555|4C070DLAQ001L1"   # living room, but carried
+  "pixel9|192.168.1.222:5555|10.100.0.19:5555|6A230DLKY003UM"   # a Pixel 11, which took over the id; carried
   "pixel5|192.168.1.242:5555|10.100.0.10:5555|15271FDD40043S"
   # LineageOS: Wireless debugging only (a random port, TLS-paired with this Mac),
   # so 5555 refuses and the mDNS lookup finds the port.
