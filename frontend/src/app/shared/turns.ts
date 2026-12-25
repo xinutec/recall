@@ -115,7 +115,16 @@ export function canEnd(from: Transcript, t: Transcript): boolean {
   );
 }
 
-const COLOURS = ['#8ab4f8', '#fbbc04', '#81c995', '#f28b82', '#c58af9', '#78d9ec', '#ff8bcb'];
+/** One per speaker, deep on the light page and pale on the dark one. */
+const COLOURS = [
+  'light-dark(#1967d2, #8ab4f8)',
+  'light-dark(#a05a00, #fbbc04)',
+  'light-dark(#188038, #81c995)',
+  'light-dark(#c5221f, #f28b82)',
+  'light-dark(#8430ce, #c58af9)',
+  'light-dark(#007b83, #78d9ec)',
+  'light-dark(#b80672, #ff8bcb)',
+];
 
 /** A stretch of turns as speaker paragraphs. Tapping a line opens its sheet. */
 @Component({

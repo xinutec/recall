@@ -9,6 +9,8 @@
 
 html {
   height: 100%;
+  // As the phone or the browser is.
+  color-scheme: light dark;
   @include mat.theme(
     (
       color: (
@@ -22,7 +24,6 @@ html {
 }
 
 body {
-  color-scheme: dark;
   background-color: var(--mat-sys-surface);
   color: var(--mat-sys-on-surface);
   font: var(--mat-sys-body-medium);

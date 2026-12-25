@@ -151,7 +151,7 @@ describe('Turns', () => {
 
   it('gives each speaker a distinct colour', async () => {
     const { c } = await setup(lines(said(1, 'P'), said(2, 'D')));
-    expect(c.colourFor('P')).toMatch(/^#/);
+    expect(c.colourFor('P')).toMatch(/^light-dark\(#/);
     expect(c.colourFor('P')).not.toBe(c.colourFor('D'));
   });
 
