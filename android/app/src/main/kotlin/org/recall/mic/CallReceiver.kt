@@ -3,6 +3,7 @@ package org.recall.mic
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.telecom.TelecomManager
 import android.telephony.TelephonyManager
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
@@ -14,17 +15,21 @@ import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 
 /**
- * Ordinary phone calls, from the system's call-state broadcast (not app calls, which
- * never reach it): answered or dialled opens the window ([CallWindow]), the last call
- * hung up closes it. Off unless switched on in the settings.
+ * The phone's own calls, from the system's call-state broadcast: answered or dialled
+ * opens the window ([CallWindow]), the last one hung up closes it. An app's call
+ * (Signal, WhatsApp) sends the same broadcast and is not recorded. Off unless switched
+ * on in the settings.
  */
 class CallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != TelephonyManager.ACTION_PHONE_STATE_CHANGED) return
         if (!Prefs.recordCalls(context)) return
-        val state = intent.getStringExtra(TelephonyManager.EXTRA_STATE)
-        val starting = state == TelephonyManager.EXTRA_STATE_OFFHOOK
-        if (!starting && state != TelephonyManager.EXTRA_STATE_IDLE) return // ringing
+        val starting =
+            when (intent.getStringExtra(TelephonyManager.EXTRA_STATE)) {
+                TelephonyManager.EXTRA_STATE_OFFHOOK -> ownCall(context)
+                TelephonyManager.EXTRA_STATE_IDLE -> false
+                else -> return // ringing
+            }
         val ctx = context.applicationContext
         val pending = goAsync()
         scope.launch {
@@ -36,6 +41,10 @@ class CallReceiver : BroadcastReceiver() {
             }
         }
     }
+
+    /** Whether one of the phone's own calls is up; `isInCall` would count an app's. */
+    private fun ownCall(context: Context): Boolean =
+        context.getSystemService(TelecomManager::class.java).isInManagedCall
 
     private suspend fun started(ctx: Context) {
         val host = Prefs.controlHost(ctx)
