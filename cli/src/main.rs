@@ -517,7 +517,7 @@ fn correct_by_substring(
     fixes: &[(String, String)],
     apply: bool,
 ) -> Result<bool, Error> {
-    let turns = api.source_turns(session, 1000)?;
+    let turns = api.source_turns(session)?;
     if turns.is_empty() {
         println!("no current turns for session {session:?}");
         return Ok(false);

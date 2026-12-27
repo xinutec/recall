@@ -101,6 +101,58 @@ fn punctuation_in_a_search_is_text_and_the_operators_still_work() {
     assert_eq!(texts("\"visser"), ["dr. visser called"]);
     assert_eq!(texts("plumb*"), ["the plumber"]);
     assert_eq!(texts("visser OR plumber").len(), 2);
+    assert_eq!(texts("dr. NOT plumber"), ["dr. visser called"]);
+    assert_eq!(texts("jean - luc"), ["jean-luc came by"]);
+    assert_eq!(texts("--"), Vec::<String>::new());
+}
+
+/// The search runs as you type: "visser AND" on its way to "visser AND called"
+/// was a syntax error, a failed page and a day of the doctor's red.
+#[test]
+fn an_operator_with_nothing_to_join_is_no_error() {
+    let conn = db();
+    turn(
+        &conn,
+        1,
+        "2026-09-01T10:00:00+00:00",
+        "dr. visser called and left",
+        &[],
+    );
+    let found = |q: &str| {
+        reads::search(&conn, q, 50)
+            .unwrap_or_else(|e| panic!("{q:?}: {e}"))
+            .items
+            .len()
+    };
+    // Still being typed: what is there so far.
+    assert_eq!(found("visser AND"), 1);
+    assert_eq!(found("visser NOT"), 1);
+    // Nothing before it: a word like any other.
+    assert_eq!(found("AND visser"), 1);
+    assert_eq!(found("OR visser"), 0);
+    assert_eq!(found("AND"), 1);
+    assert_eq!(found("visser AND OR called"), 0);
+}
+
+/// A common word has more matches than a page holds, and it is the recent ones
+/// that are wanted: oldest first, nothing after September was ever shown.
+#[test]
+fn a_search_shows_the_newest_matches() {
+    let conn = db();
+    for id in 1..=5 {
+        turn(
+            &conn,
+            id,
+            &format!("2026-0{id}-01T10:00:00+00:00"),
+            "today again",
+            &[],
+        );
+    }
+
+    let hits = reads::search(&conn, "today", 2).expect("search");
+
+    let starts: Vec<&str> = hits.items.iter().map(|t| &t.start[..7]).collect();
+    assert_eq!(starts, ["2026-05", "2026-04"]);
 }
 
 #[test]
@@ -483,6 +535,54 @@ async fn a_limit_is_clamped_rather_than_trusted() {
         200,
         "a huge limit must still answer, clamped"
     );
+}
+
+/// A meeting is read whole, hours of it: its page once lost everything before
+/// the newest thousand lines. The timeline is still read a page at a time.
+#[tokio::test]
+async fn a_recording_comes_whole_and_the_timeline_a_page_at_a_time() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let conn = Connection::open(dir.path().join("recall.sqlite")).expect("db");
+    schema(&conn);
+    let start: chrono::DateTime<chrono::Utc> = "2026-06-15T13:29:00Z".parse().expect("t");
+    let tx = conn.unchecked_transaction().expect("tx");
+    for id in 1..=1383 {
+        let at =
+            audiocore::instant::python_isoformat_utc(start + chrono::Duration::seconds(id * 3));
+        turn(&tx, id, &at, "line", &[]);
+    }
+    tx.commit().expect("lines");
+    owned_by(&conn, "p");
+    let session = webauth::Session {
+        user_id: "p".into(),
+        display_name: "P".into(),
+    };
+    let token = webauth::make_session_cookie(SECRET, &session, NOW).expect("sign");
+    let lines = async |query: &str| {
+        let resp = app(dir.path(), Some(gate_state()))
+            .oneshot(
+                Request::get(format!("/api/conversations?{query}"))
+                    .header("cookie", format!("{COOKIE_NAME}={token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .expect("call");
+        let body = axum::body::to_bytes(resp.into_body(), 1 << 26)
+            .await
+            .expect("body");
+        let page: serde_json::Value = serde_json::from_slice(&body).expect("json");
+        let count: usize = page["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .map(|c| c["moments"].as_array().expect("moments").len())
+            .sum();
+        (count, page["hasMore"].as_bool().expect("hasMore"))
+    };
+
+    assert_eq!(lines("source=usb").await, (1383, false));
+    assert_eq!(lines("limit=20000").await, (1000, true));
 }
 
 /// A cursor compares with stored instants as text, so it must be re-spelled as

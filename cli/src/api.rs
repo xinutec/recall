@@ -402,9 +402,9 @@ impl Api {
     ///
     /// # Errors
     /// As [`Api::search`].
-    pub fn source_turns(&self, source: &str, limit: i64) -> Result<Vec<Turn>, Error> {
+    pub fn source_turns(&self, source: &str) -> Result<Vec<Turn>, Error> {
         let found: Conversations = self.get(&format!(
-            "/api/conversations?source={}&limit={limit}&gap={}",
+            "/api/conversations?source={}&gap={}",
             urlencode(source),
             f64::MAX
         ))?;

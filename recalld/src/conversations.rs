@@ -601,10 +601,16 @@ pub fn fold(segments: &[reads::Segment], gap_seconds: f64, limit: i64) -> Conver
     }
 }
 
+/// The lines of a page of the timeline: unless asked otherwise, and at most.
+const PAGE_LINES: i64 = 200;
+const MAX_PAGE_LINES: i64 = 1000;
+/// One source's lines, unless asked otherwise and at most: all of a recording
+/// hours long, for the page that reads it through.
+const RECORDING_LINES: i64 = 20_000;
+
 #[derive(Deserialize)]
 pub struct ConversationsQuery {
-    #[serde(default = "default_limit")]
-    limit: i64,
+    limit: Option<i64>,
     /// Instants, re-spelled as stored: a bad one is a 400 from the extractor.
     before: Option<Stamp>,
     after: Option<Stamp>,
@@ -614,10 +620,6 @@ pub struct ConversationsQuery {
     /// Include hidden turns, for taking a hide back.
     #[serde(default)]
     hidden: bool,
-}
-
-const fn default_limit() -> i64 {
-    200
 }
 
 const fn default_gap() -> f64 {
@@ -631,7 +633,11 @@ pub async fn conversations_route(
 ) -> Response {
     let viewer = crate::webauth::viewer(asked);
     let root = st.root.clone();
-    let limit = q.limit.clamp(0, 1000);
+    let (usual, most) = match q.source {
+        Some(_) => (RECORDING_LINES, RECORDING_LINES),
+        None => (PAGE_LINES, MAX_PAGE_LINES),
+    };
+    let limit = q.limit.unwrap_or(usual).clamp(0, most);
     route::json("conversations", move || {
         let conn = reads::open_as(&root, viewer.as_ref())?;
         let mut segments = reads::recent(

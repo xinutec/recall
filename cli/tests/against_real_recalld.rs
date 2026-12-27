@@ -497,7 +497,7 @@ fn a_correction_can_be_made_by_a_unique_substring_rather_than_an_id() {
     let id = archive(dir.path(), "marmalade on the windowsill", None, None);
     let api = Api::new(&serve(dir.path()), Some(session()));
 
-    let turns = api.source_turns("usb", 1000).expect("source turns");
+    let turns = api.source_turns("usb").expect("source turns");
     let found: Vec<_> = turns
         .iter()
         .filter(|t| t.text.contains("windowsill"))
@@ -522,7 +522,7 @@ fn a_substring_in_two_turns_is_ambiguous_and_must_not_be_guessed_at() {
     );
     let api = Api::new(&serve(dir.path()), Some(session()));
 
-    let turns = api.source_turns("usb", 1000).expect("source turns");
+    let turns = api.source_turns("usb").expect("source turns");
     let ambiguous: Vec<_> = turns
         .iter()
         .filter(|t| t.text.contains("marmalade"))
@@ -542,7 +542,7 @@ fn every_turn_of_a_source_is_visible_to_a_correction_not_only_the_spine() {
     let api = Api::new(&serve(dir.path()), Some(session()));
 
     let ids: Vec<i64> = api
-        .source_turns("usb", 1000)
+        .source_turns("usb")
         .expect("source turns")
         .iter()
         .map(|t| t.id.0)

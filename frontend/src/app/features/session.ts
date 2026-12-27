@@ -62,9 +62,9 @@ export class Session implements OnDestroy {
   /** Hidden lines shown too, greyed, so a hide can be taken back. */
   protected readonly showHidden = signal(false);
 
-  // A recording is bounded, so one fetch holds all of it.
+  // Asked for by its source, a recording comes whole.
   protected readonly data = kept<ConversationPage>(() => {
-    const params = new URLSearchParams({ source: this.id(), limit: '5000' });
+    const params = new URLSearchParams({ source: this.id() });
     if (this.showHidden()) params.set('hidden', 'true');
     return `/api/conversations?${params.toString()}`;
   });

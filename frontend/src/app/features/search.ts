@@ -20,6 +20,9 @@ import { settled } from '../shared/settled';
 
 const SEARCH_DEBOUNCE_MS = 200;
 
+/** The most matches one search shows, the newest. */
+const MOST = 200;
+
 /** Full-text search across all transcripts (`/api/search`). */
 @Component({
   selector: 'app-search',
@@ -72,9 +75,14 @@ export class Search {
     if (q.length < 2) {
       return undefined;
     }
-    const params = new URLSearchParams({ q, limit: '200' });
+    const params = new URLSearchParams({ q, limit: `${MOST}` });
     return `/api/search?${params.toString()}`;
   });
 
   protected readonly items = computed(() => settled(this.results)?.items ?? []);
+  /** What the list holds; a full one leaves the older matches out. */
+  protected readonly found = computed(() => {
+    const n = this.items().length;
+    return n < MOST ? `${n} result(s)` : `The newest ${n} results`;
+  });
 }

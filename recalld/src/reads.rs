@@ -40,7 +40,7 @@ crate::statements! {
         "SELECT t.* FROM rendered_lines t \
          JOIN rendered_fts ON rendered_fts.rowid = t.id \
          WHERE rendered_fts MATCH ?1 AND t.hidden_reason IS NULL \
-         ORDER BY t.start_utc \
+         ORDER BY t.start_utc DESC, t.id DESC \
          LIMIT ?2";
     BY_ID: Meaning = "SELECT t.* FROM rendered_lines t WHERE t.id = ?1";
     REVIEW: Meaning =
@@ -465,11 +465,17 @@ pub fn open_as(
     Ok(conn)
 }
 
-/// Full-text search over current turns, oldest-first.
+/// Full-text search over current turns, newest first: a common word has more
+/// matches than `limit`, and it is the oldest that go.
 pub fn search(conn: &Connection, query: &str, limit: i64) -> rusqlite::Result<ItemsOut> {
-    let mut stmt = SEARCH.prepare(conn)?;
-    let rows = stmt.query_map((fts_query(query), limit), Segment::from_row)?;
     let mut items = Vec::new();
+    let query = fts_query(query);
+    // Nothing but punctuation, which FTS5 refuses as a query.
+    if query.is_empty() {
+        return Ok(ItemsOut { items });
+    }
+    let mut stmt = SEARCH.prepare(conn)?;
+    let rows = stmt.query_map((query, limit), Segment::from_row)?;
     for row in rows {
         items.push(to_out(&row?));
     }
@@ -477,23 +483,32 @@ pub fn search(conn: &Connection, query: &str, limit: i64) -> rusqlite::Result<It
 }
 
 /// What a person typed, as an FTS5 query: each word quoted, so punctuation is
-/// text ("Dr. Visser" was a syntax error); `AND`, `OR`, `NOT` and a trailing
-/// `*` keep their meaning.
+/// text ("Dr. Visser" was a syntax error). `AND`, `OR` and `NOT` join the words
+/// on either side; anywhere else they are words, but for one at the end, whose
+/// next word is still being typed. A trailing `*` keeps its meaning.
 fn fts_query(typed: &str) -> String {
-    typed
+    let words: Vec<&str> = typed
         .split_whitespace()
-        .map(|word| {
-            if matches!(word, "AND" | "OR" | "NOT") {
-                return word.to_owned();
+        .filter(|word| word.contains(char::is_alphanumeric))
+        .collect();
+    let mut query: Vec<String> = Vec::new();
+    let mut after_a_word = false;
+    for (i, word) in words.iter().enumerate() {
+        if after_a_word && matches!(*word, "AND" | "OR" | "NOT") {
+            if i + 1 < words.len() {
+                query.push((*word).to_owned());
             }
-            let (stem, prefix) = match word.strip_suffix('*') {
-                Some(stem) if !stem.is_empty() => (stem, "*"),
-                _ => (word, ""),
-            };
-            format!("\"{}\"{prefix}", stem.replace('"', "\"\""))
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
+            after_a_word = false;
+            continue;
+        }
+        let (stem, prefix) = match word.strip_suffix('*') {
+            Some(stem) => (stem, "*"),
+            None => (*word, ""),
+        };
+        query.push(format!("\"{}\"{prefix}", stem.replace('"', "\"\"")));
+        after_a_word = true;
+    }
+    query.join(" ")
 }
 
 /// A line by id. A re-render keeps the id of a line whose span did not

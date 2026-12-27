@@ -23,7 +23,7 @@
   } @else if (items().length === 0 && !results.isLoading()) {
     <p class="hint">No matches.</p>
   } @else {
-    <p class="hint">{{ items().length }} result(s)</p>
+    <p class="hint">{{ found() }}</p>
     @for (t of items(); track t.id) {
       <app-transcript-card [transcript]="t" />
     }
