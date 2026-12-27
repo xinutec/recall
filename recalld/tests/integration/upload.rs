@@ -1007,3 +1007,155 @@ async fn the_shared_device_token_reads_no_tags() {
 
     assert_eq!(status, 401);
 }
+
+/// Upload `bytes`, recorded from `start`, as `user`: the status, and the new
+/// session's id.
+async fn send(dir: &std::path::Path, user: &str, start: &str, bytes: &[u8]) -> (u16, String) {
+    let session = Session {
+        user_id: user.into(),
+        display_name: user.into(),
+    };
+    let signed = make_session_cookie(SECRET, &session, NOW).expect("sign");
+    let (ctype, body) = multipart("meeting.flac", bytes, "", start);
+    let response = gated_for(dir, &["p", "m"], None, None)
+        .oneshot(
+            Request::post("/api/sessions")
+                .header("content-type", ctype)
+                .header("cookie", format!("{COOKIE_NAME}={signed}"))
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .expect("call");
+    let status = response.status().as_u16();
+    let out = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .expect("body");
+    let id = serde_json::from_slice::<serde_json::Value>(&out).map_or_else(
+        |_| String::new(),
+        |json| json["id"].as_str().unwrap_or("").to_owned(),
+    );
+    (status, id)
+}
+
+/// Two recordings, of two and three seconds; `None` without ffmpeg.
+fn recordings(dir: &std::path::Path) -> Option<[Vec<u8>; 2]> {
+    let (a, b) = (dir.join("a.flac"), dir.join("b.flac"));
+    if !make_flac(&a, 2.0) || !make_flac(&b, 3.0) {
+        eprintln!("skipped: no ffmpeg on this host");
+        return None;
+    }
+    Some([a, b].map(|path| std::fs::read(path).expect("read")))
+}
+
+/// Session, owner and stored bytes of every upload.
+fn stored(dir: &std::path::Path) -> Vec<(String, String, Vec<u8>)> {
+    let conn = Connection::open(dir.join("recall.sqlite")).expect("db");
+    let mut stmt = conn
+        .prepare(
+            "SELECT s.id, s.owner, a.path FROM sources s
+             JOIN audio_segments a ON a.source_id = s.id ORDER BY s.id, a.start_utc",
+        )
+        .expect("prep");
+    stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?)))
+        .expect("query")
+        .map(|row| {
+            let (id, owner, path) = row.expect("row");
+            (id, owner, std::fs::read(path).expect("the stored file"))
+        })
+        .collect()
+}
+
+const START: &str = "2026-07-03T09:50:10+01:00";
+
+/// It used to write over the first one's audio, and answer 200.
+#[tokio::test]
+async fn a_different_recording_of_the_same_second_gets_a_session_of_its_own() {
+    let dir = scratch();
+    let Some([first, second]) = recordings(dir.path()) else {
+        return;
+    };
+
+    let one = send(dir.path(), "p", START, &first).await;
+    let two = send(dir.path(), "p", START, &second).await;
+
+    assert_eq!(one, (200, "meeting-20260703-0950".to_owned()));
+    assert_eq!(two, (200, "meeting-20260703-0950-2".to_owned()));
+    let kept = stored(dir.path());
+    assert_eq!(kept.len(), 2);
+    assert!(
+        kept[0].2 == first && kept[1].2 == second,
+        "each its own audio"
+    );
+    let queued: i64 = recalld::store::open(dir.path())
+        .expect("ingest")
+        .query_row("SELECT count(*) FROM segments", [], |r| r.get(0))
+        .expect("count");
+    assert_eq!(queued, 2, "and each is there to transcribe");
+}
+
+/// A phone that did not hear the answer sends it again.
+#[tokio::test]
+async fn the_same_recording_sent_again_is_the_same_session() {
+    let dir = scratch();
+    let Some([recording, _]) = recordings(dir.path()) else {
+        return;
+    };
+
+    let once = send(dir.path(), "p", START, &recording).await;
+    let again = send(dir.path(), "p", START, &recording).await;
+
+    assert_eq!(once, (200, "meeting-20260703-0950".to_owned()));
+    assert_eq!(again, once);
+    assert_eq!(stored(dir.path()).len(), 1);
+}
+
+/// It used to delete the first one's audio on its way out.
+#[tokio::test]
+async fn a_file_that_is_not_audio_leaves_the_recording_of_its_second_alone() {
+    let dir = scratch();
+    let Some([recording, _]) = recordings(dir.path()) else {
+        return;
+    };
+    send(dir.path(), "p", START, &recording).await;
+
+    let (status, _) = send(dir.path(), "p", START, b"this is not audio at all").await;
+
+    assert_eq!(status, 400);
+    let kept = stored(dir.path());
+    assert!(kept.len() == 1 && kept[0].2 == recording);
+    let scratch = std::fs::read_dir(dir.path().join("ingest/.tmp")).expect("scratch");
+    assert_eq!(scratch.count(), 0, "and nothing of itself");
+}
+
+/// The second used to land in the first person's session, where its uploader
+/// could not see it.
+#[tokio::test]
+async fn two_people_recording_in_one_minute_each_get_their_own_session() {
+    let dir = scratch();
+    let Some([hers, his]) = recordings(dir.path()) else {
+        return;
+    };
+
+    let one = send(dir.path(), "m", "2026-07-03T09:50:10+01:00", &hers).await;
+    let two = send(dir.path(), "p", "2026-07-03T09:50:40+01:00", &his).await;
+    // Stopped and started within the minute: the same person's one session.
+    let more = send(dir.path(), "p", "2026-07-03T09:50:55+01:00", &hers).await;
+
+    assert_eq!(one, (200, "meeting-20260703-0950".to_owned()));
+    assert_eq!(two, (200, "meeting-20260703-0950-2".to_owned()));
+    assert_eq!(more, two);
+    let whose: Vec<(String, String)> = stored(dir.path())
+        .into_iter()
+        .map(|(id, owner, _)| (id, owner))
+        .collect();
+    let pair = |id: &str, owner: &str| (id.to_owned(), owner.to_owned());
+    assert_eq!(
+        whose,
+        [
+            pair("meeting-20260703-0950", "m"),
+            pair("meeting-20260703-0950-2", "p"),
+            pair("meeting-20260703-0950-2", "p"),
+        ]
+    );
+}

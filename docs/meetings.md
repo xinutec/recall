@@ -11,7 +11,11 @@ clip.
   ogg, opus, webm). The session appears at once, empty, and the runners fill it.
 
 The id is the local start in Europe/London, `meeting-YYYYMMDD-HHMM`
-(`upload.rs`); uploading the same recording twice is a no-op.
+(`upload.rs`), so uploading the same recording twice is a no-op and one stopped
+and started within the minute joins the first. Another person's recording of
+that minute, or a different one of the very same second, gets the id with `-2`:
+nothing stored is ever written over. A recording is at most 64 MB, two and a half
+hours from the phone's recorder.
 
 **Language.** Unpinned, Whisper guesses per recording and can come back
 translated (Dutch as English or Italian). Pin Dutch or English at upload or from

@@ -53,6 +53,25 @@ fn a_second_language_is_not_a_special_case() {
     assert!(seconds > 4.0, "Dutch speech read as {seconds}s");
 }
 
+/// A stored file is measured as it decodes, never whole in memory, and comes
+/// out the same.
+#[test]
+fn a_file_measured_as_it_decodes_has_the_same_regions_as_one_held_whole() {
+    let mut d = Detector::load().expect("model");
+    let path = Path::new("../tests/fixtures/speech/dialogue-en.flac");
+    if !path.exists() {
+        eprintln!("skipping: fixture absent");
+        return;
+    }
+    let whole = audiocore::decode::decode_s16(path, RATE).expect("decode");
+    let whole = d
+        .regions(&audiocore::decode::to_f32(&whole))
+        .expect("regions");
+
+    assert!(!whole.is_empty());
+    assert_eq!(d.speech_regions(path).expect("regions"), whole);
+}
+
 #[test]
 fn an_undecodable_segment_is_an_error_not_zero_speech() {
     // "We could not look" must never be recorded as "nobody spoke".

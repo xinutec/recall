@@ -148,12 +148,10 @@ fn store_segment(
             return fault("ingest tombstone lookup", &err, "bookkeeping unavailable");
         }
     }
-    let dir = store::source_dir(&config.root, name.source.as_str());
-    let dest = dir.join(filename);
-    let written = write_blob(&config.root, &dir, &dest, body);
-    match written {
-        Ok(WriteOutcome::Written | WriteOutcome::AlreadyIdentical) => {}
-        Ok(WriteOutcome::AlreadyDivergent) => return error(StatusCode::CONFLICT, DIVERGENT),
+    let dest = store::source_dir(&config.root, name.source.as_str()).join(filename);
+    match write_blob(&config.root, &dest, body) {
+        Ok(true) => {}
+        Ok(false) => return error(StatusCode::CONFLICT, DIVERGENT),
         Err(err) => {
             return fault("ingest blob write", &err, "blob write failed");
         }
@@ -180,46 +178,68 @@ fn store_segment(
     receipt(&sha256, body.len())
 }
 
-enum WriteOutcome {
-    Written,
-    AlreadyIdentical,
-    AlreadyDivergent,
+/// Whether the file at `path` is exactly `body`.
+fn holds(path: &FsPath, body: &[u8]) -> std::io::Result<bool> {
+    Ok(sha256_hex(&std::fs::read(path)?) == sha256_hex(body))
 }
 
-fn compare_existing(dest: &FsPath, body: &[u8]) -> std::io::Result<WriteOutcome> {
-    let existing = std::fs::read(dest)?;
-    if sha256_hex(&existing) == sha256_hex(body) {
-        Ok(WriteOutcome::AlreadyIdentical)
-    } else {
-        Ok(WriteOutcome::AlreadyDivergent)
-    }
-}
-
-fn write_blob(
+/// `body` on the archive's disk, whole and synced, under a scratch name that
+/// ends in `suffix`; gone again when dropped.
+pub(crate) fn stage(
     root: &FsPath,
-    dir: &FsPath,
-    dest: &FsPath,
     body: &[u8],
-) -> std::io::Result<WriteOutcome> {
-    if dest.exists() {
-        return compare_existing(dest, body);
-    }
-    std::fs::create_dir_all(dir)?;
+    suffix: &str,
+) -> std::io::Result<tempfile::NamedTempFile> {
     let tmpdir = root.join("ingest").join(".tmp");
     std::fs::create_dir_all(&tmpdir)?;
-    let mut tmp = tempfile::NamedTempFile::new_in(&tmpdir)?;
+    let mut tmp = tempfile::Builder::new()
+        .suffix(suffix)
+        .tempfile_in(&tmpdir)?;
     tmp.write_all(body)?;
     tmp.as_file().sync_all()?;
-    match tmp.persist_noclobber(dest) {
-        Ok(_) => {}
+    Ok(tmp)
+}
+
+/// What became of a [`stage`]d recording's name.
+pub(crate) enum Placed {
+    /// It is there: put there now, or already the same bytes.
+    There,
+    /// Another recording has the name; the staged file back.
+    Taken(tempfile::NamedTempFile),
+}
+
+/// Give `staged`, which holds `body`, the name `dest`; never over a file that
+/// has it.
+pub(crate) fn place(
+    staged: tempfile::NamedTempFile,
+    dest: &FsPath,
+    body: &[u8],
+) -> std::io::Result<Placed> {
+    let dir = dest
+        .parent()
+        .ok_or_else(|| std::io::Error::other("a recording's path has a directory"))?;
+    std::fs::create_dir_all(dir)?;
+    match staged.persist_noclobber(dest) {
+        // The rename is durable only once the directory is.
+        Ok(_) => std::fs::File::open(dir)?.sync_all()?,
         Err(err) if err.error.kind() == std::io::ErrorKind::AlreadyExists => {
-            return compare_existing(dest, body);
+            if !holds(dest, body)? {
+                return Ok(Placed::Taken(err.file));
+            }
         }
         Err(err) => return Err(err.error),
     }
-    // The rename is durable only once the directory is.
-    std::fs::File::open(dir)?.sync_all()?;
-    Ok(WriteOutcome::Written)
+    Ok(Placed::There)
+}
+
+/// Store a segment's bytes at `dest`; `false` if a different recording is there.
+fn write_blob(root: &FsPath, dest: &FsPath, body: &[u8]) -> std::io::Result<bool> {
+    // One sent again is compared, not written a second time first.
+    if dest.exists() {
+        return holds(dest, body);
+    }
+    let placed = place(stage(root, body, "")?, dest, body)?;
+    Ok(matches!(placed, Placed::There))
 }
 
 pub async fn put_segment(

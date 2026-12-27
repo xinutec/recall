@@ -23,6 +23,13 @@ crate::statements! {
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
     WAS_DELETED: Meaning =
         "SELECT EXISTS (SELECT 1 FROM deleted_segments WHERE source_id = ?1 AND start_utc = ?2)";
+    /// Whether session ?1 is someone other than ?2's, or has a recording that
+    /// started at ?3 and is not the file named ?4.
+    SPOKEN_FOR: Meaning =
+        "SELECT EXISTS (SELECT 1 FROM sources WHERE id = ?1 AND owner IS NOT ?2)
+             OR EXISTS (SELECT 1 FROM audio_segments
+                        WHERE source_id = ?1 AND start_utc = ?3
+                          AND path NOT LIKE '%/' || ?4)";
 }
 
 /// Accepted containers. Each must also parse as `audiocore::names::Extension`,
@@ -119,7 +126,8 @@ pub fn probe(path: &Path) -> Result<Media, UploadError> {
 /// Exact duration by decoding to raw PCM and counting bytes; works where
 /// ffmpeg reports `time=N/A`.
 fn decode_duration(path: &Path, sample_rate: i64, channels: i64) -> Result<f64, UploadError> {
-    let out = Command::new("ffmpeg")
+    let mut ffmpeg = Command::new("ffmpeg");
+    ffmpeg
         .args(["-nostdin", "-v", "error", "-i"])
         .arg(path)
         .args([
@@ -130,12 +138,11 @@ fn decode_duration(path: &Path, sample_rate: i64, channels: i64) -> Result<f64, 
             "-ar",
             &sample_rate.to_string(),
             "-",
-        ])
-        .output()?;
-    if !out.status.success() {
-        return Err(UploadError::Unreadable);
-    }
-    let frames = out.stdout.len() / (S16_BYTES_PER_SAMPLE * channels as usize);
+        ]);
+    let mut bytes = 0;
+    audiocore::decode::in_blocks(&mut ffmpeg, 1 << 16, |pcm| bytes += pcm.len())
+        .ok_or(UploadError::Unreadable)?;
+    let frames = bytes / (S16_BYTES_PER_SAMPLE * channels as usize);
     Ok(frames as f64 / sample_rate as f64)
 }
 
@@ -204,6 +211,55 @@ pub fn stored_path(root: &Path, source: &str, started: DateTime<Utc>, suffix: &s
         started.second()
     );
     crate::store::source_dir(root, source).join(format!("{source}-{stamp}{suffix}"))
+}
+
+/// Give an uploaded recording its session and its place on disk. The session is
+/// its minute's ([`meeting_id`]), so a recording sent again finds itself, and
+/// one stopped and started within the minute joins the first. While that session
+/// is another person's, or holds a different recording of the very same second,
+/// it is the next one numbered: nothing stored is written over.
+///
+/// # Errors
+/// [`UploadError::Deleted`] for a recording a person deleted; or the disk or the
+/// database refuses.
+fn settle(
+    meaning: &Connection,
+    root: &Path,
+    mut staged: tempfile::NamedTempFile,
+    body: &[u8],
+    owner: Option<&str>,
+    started: DateTime<Utc>,
+    suffix: &str,
+) -> Result<(String, PathBuf), UploadError> {
+    let (minute, _) = meeting_id(started);
+    let mut number = 1;
+    loop {
+        let source = if number == 1 {
+            minute.clone()
+        } else {
+            format!("{minute}-{number}")
+        };
+        number += 1;
+        let path = stored_path(root, &source, started, suffix);
+        let name = path
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let spoken_for: bool = SPOKEN_FOR.query_row(
+            meaning,
+            (&source, owner, instant::python_isoformat_utc(started), name),
+            |r| r.get(0),
+        )?;
+        if spoken_for {
+            continue;
+        }
+        if was_deleted(meaning, &source, started)? {
+            return Err(UploadError::Deleted);
+        }
+        match crate::ingest::place(staged, &path, body)? {
+            crate::ingest::Placed::There => return Ok((source, path)),
+            crate::ingest::Placed::Taken(back) => staged = back,
+        }
+    }
 }
 
 /// Record the blob in the ingest plane, so the queue sees it. Idempotent: the
@@ -329,7 +385,7 @@ use std::sync::Arc;
 /// The three parts the form carries. `title` and `start` are optional.
 struct Form {
     filename: String,
-    bytes: Vec<u8>,
+    bytes: axum::body::Bytes,
     title: String,
     start: String,
     /// `nl`, `en`, or empty for the model's guess (`sessions::parse_language`).
@@ -355,19 +411,13 @@ async fn read_form(mut parts: Multipart) -> Result<Form, Response> {
         match field.name().unwrap_or_default().to_owned().as_str() {
             "audio" => {
                 filename = Some(field.file_name().unwrap_or_default().to_owned());
-                bytes = Some(
-                    field
-                        .bytes()
-                        .await
-                        .map_err(|err| {
-                            (
-                                StatusCode::BAD_REQUEST,
-                                format!("could not read audio: {err}"),
-                            )
-                                .into_response()
-                        })?
-                        .to_vec(),
-                );
+                bytes = Some(field.bytes().await.map_err(|err| {
+                    (
+                        StatusCode::BAD_REQUEST,
+                        format!("could not read audio: {err}"),
+                    )
+                        .into_response()
+                })?);
             }
             "title" => title = field.text().await.unwrap_or_default(),
             "start" => start = field.text().await.unwrap_or_default(),
@@ -439,37 +489,23 @@ pub async fn create_session_route(
 
     let done = tokio::task::spawn_blocking(
         move || -> Result<crate::sessions::SessionOut, UploadError> {
-            let (source, default_title) = meeting_id(started);
+            // Read before it has a name: one ffmpeg cannot read leaves nothing.
+            let staged = crate::ingest::stage(&root, &form.bytes, &suffix)?;
+            let media = probe(staged.path())?;
+            let mut meaning = work::open_write(&root)?;
+            // One write, so two people's recordings of a minute, sent at once,
+            // cannot both find its session free.
+            let tx = crate::sql::write(&mut meaning)?;
+            let owner = owner.as_deref();
+            let (source, path) = settle(&tx, &root, staged, &form.bytes, owner, started, &suffix)?;
             let name = if title.is_empty() {
-                default_title
+                meeting_id(started).1
             } else {
                 title
             };
-            let meaning = work::open_write(&root)?;
-            if was_deleted(&meaning, &source, started)? {
-                return Err(UploadError::Deleted);
-            }
-            let path = stored_path(&root, &source, started, &suffix);
-            std::fs::create_dir_all(path.parent().expect("a file has a parent"))?;
-            std::fs::write(&path, &form.bytes)?;
-            // An unreadable file is not left behind.
-            let media = match probe(&path) {
-                Ok(media) => media,
-                Err(err) => {
-                    let _ = std::fs::remove_file(&path);
-                    return Err(err);
-                }
-            };
+            register(&tx, &source, &name, owner, &path, started, media)?;
+            tx.commit()?;
             let ingest = crate::store::open(&root)?;
-            register(
-                &meaning,
-                &source,
-                &name,
-                owner.as_deref(),
-                &path,
-                started,
-                media,
-            )?;
             // Before the ingest row, so the first transcription leases with it.
             let id = transcript::SourceId::parse(&source).expect("meeting_id spells a source id");
             if let Some(language) = language {

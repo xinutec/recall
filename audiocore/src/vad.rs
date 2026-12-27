@@ -225,11 +225,28 @@ impl Detector {
     /// `Undecodable` if ffmpeg produced nothing: "we could not look" is never
     /// zero speech.
     pub fn speech_regions(&mut self, path: &Path) -> Result<Vec<Region>, Error> {
-        let pcm = decode::decode_s16(path, RATE).ok_or(Error::Undecodable)?;
-        if pcm.is_empty() {
-            return Err(Error::Undecodable);
-        }
-        self.regions(&decode::to_f32(&pcm))
+        // Twice through the file, for the gain and then the windows, rather
+        // than all of it in memory: a long meeting did not fit in the server's.
+        let mut peak: Option<f32> = None;
+        decode::samples_in_blocks(path, RATE, WINDOW, |block| {
+            peak = block.iter().map(|s| s.abs()).chain(peak).reduce(f32::max);
+        })
+        .ok_or(Error::Undecodable)?;
+        let gain = detection_gain(peak.ok_or(Error::Undecodable)?);
+        let mut carried = Carried::new();
+        let mut probabilities = Ok(Vec::new());
+        decode::samples_in_blocks(path, RATE, WINDOW, |block| {
+            if let Ok(probs) = &mut probabilities
+                && block.len() == WINDOW
+            {
+                match self.window(block, gain, &mut carried) {
+                    Ok(p) => probs.push(p),
+                    Err(err) => probabilities = Err(err),
+                }
+            }
+        })
+        .ok_or(Error::Undecodable)?;
+        Ok(regions_from_probabilities(&probabilities?))
     }
 }
 
