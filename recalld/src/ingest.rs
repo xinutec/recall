@@ -176,6 +176,7 @@ fn store_segment(
             Err(err) => return fault("ingest row lookup", &err, "bookkeeping failed"),
         }
     }
+    crate::passes::PASSES.wake("speech");
     receipt(&sha256, body.len())
 }
 
@@ -386,7 +387,9 @@ pub async fn lease_job(
     let kinds = query.kinds();
     let handle =
         tokio::task::spawn_blocking(move || -> rusqlite::Result<Option<audiocore::work::Job>> {
-            let Some(mut job) = crate::queue::lease(&config.root, Utc::now(), &kinds)? else {
+            let mics = crate::owners::microphones(&crate::reads::open(&config.root)?)?;
+            let Some(mut job) = crate::queue::lease(&config.root, Utc::now(), &kinds, &mics)?
+            else {
                 return Ok(None);
             };
             crate::enrol::attach_spans(&config.root, &mut job)?;

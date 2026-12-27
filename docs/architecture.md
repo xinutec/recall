@@ -188,7 +188,11 @@ recorders, the Mac and the browser. It owns:
   Rows from before `regions` existed are backfilled with whatever room a batch
   has left after new clips.
 - **The work queue.** Jobs are derived from the blobs, never enqueued, so a
-  missed enqueue cannot strand audio. A lease lasts ten minutes and the runner
+  missed enqueue cannot strand audio; the pass that derives them runs as soon
+  as a clip is measured, and on a timer for what that missed. The newest minute
+  goes first, and one microphone's copy of a minute before any other's: every
+  microphone hears the same conversation, and all six copies of each minute in
+  turn left half of one unread for hours. A lease lasts ten minutes and the runner
   renews it while its model works, so a long meeting is not handed out twice;
   a runner that dies lets it lapse. After a second lapse the job waits before
   it is offered again, longer each time, and is given up after ten leases, over
@@ -307,11 +311,10 @@ mlx-whisper's temperature fallback is patched to draw fresh noise per token
 random key per process, and the fallback meant to escape a repetition loop made
 them.
 
-`recall-live` is the instant feed. It keeps "within minutes" true while the
-archive pass runs 3 to 25 minutes behind (median per day, late September), for
-the USB mic only: it reads the tap the segmenter publishes, cuts at pauses with
-the same detector, transcribes each utterance as the speaker stops, and pushes
-it to `POST /sync/live`. A live turn is provisional;
+`recall-live` is the instant feed, for the USB mic only, until the archive pass
+reaches the minute: it reads the tap the segmenter publishes, cuts at pauses
+with the same detector, transcribes each utterance as the speaker stops, and
+pushes it to `POST /sync/live`. A live turn is provisional;
 the archive pass hides it when it writes the same minute. It joins whatever is
 waiting into one call, because Whisper pads every call to 30 seconds and the
 cost is the window, not the audio.

@@ -560,9 +560,14 @@ fn pinning_a_language_transcribes_the_session_again_and_the_lease_carries_it() {
     assert_eq!(listed.items[0].language.as_deref(), Some("nl"));
 
     let now = "2026-09-07T10:00:00Z".parse().expect("t");
-    let mut job = recalld::queue::lease(root, now, &[Kind::TranscribeSegment])
-        .expect("lease")
-        .expect("a job");
+    let mut job = recalld::queue::lease(
+        root,
+        now,
+        &[Kind::TranscribeSegment],
+        &recalld::owners::Microphones::new(),
+    )
+    .expect("lease")
+    .expect("a job");
     sessions::attach_language(root, &mut job).expect("attach");
     assert_eq!(job.language.as_deref(), Some("nl"));
     assert_eq!(serde_json::to_value(&job).expect("json")["language"], "nl");
@@ -590,9 +595,14 @@ fn unpinning_leaves_the_language_to_the_model_again() {
         None
     );
     let now = "2026-09-07T10:00:00Z".parse().expect("t");
-    let mut job = recalld::queue::lease(root, now, &[Kind::TranscribeSegment])
-        .expect("lease")
-        .expect("a job");
+    let mut job = recalld::queue::lease(
+        root,
+        now,
+        &[Kind::TranscribeSegment],
+        &recalld::owners::Microphones::new(),
+    )
+    .expect("lease")
+    .expect("a job");
     sessions::attach_language(root, &mut job).expect("attach");
     assert_eq!(job.language, None);
     assert!(

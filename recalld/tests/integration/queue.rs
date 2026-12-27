@@ -3,9 +3,26 @@
 use audiocore::instant::IngestStamp;
 use audiocore::job::Kind;
 use chrono::{DateTime, Duration, Utc};
-use recalld::queue::{done, lease};
+use recalld::owners::Microphones;
+use recalld::queue::done;
 use recalld::store;
 use transcript::SourceId;
+
+/// A lease with one person's microphones to choose among.
+fn lease(
+    root: &std::path::Path,
+    now: DateTime<Utc>,
+    kinds: &[Kind],
+) -> rusqlite::Result<Option<audiocore::work::Job>> {
+    queue::lease(root, now, kinds, &house())
+}
+
+/// p's recorders.
+fn house() -> Microphones {
+    ["usb", "geb", "phone"]
+        .map(|id| (id.to_owned(), Some("p".to_owned())))
+        .into()
+}
 
 /// A room block from when the room stream ran in production: history now.
 fn room_row(root: &std::path::Path, stamp: &str) {
@@ -538,7 +555,7 @@ fn a_lease_picks_the_newest_clip_across_sources_not_the_alphabetical_one() {
             .expect("job");
     }
 
-    let job = queue::lease(dir.path(), now, &[Kind::TranscribeSegment])
+    let job = lease(dir.path(), now, &[Kind::TranscribeSegment])
         .expect("lease")
         .expect("a job");
     assert!(
@@ -564,7 +581,7 @@ fn a_job_whose_blob_the_ingest_plane_has_forgotten_is_not_leasable() {
         .expect("job");
 
     assert!(
-        queue::lease(dir.path(), now, &[Kind::TranscribeSegment])
+        lease(dir.path(), now, &[Kind::TranscribeSegment])
             .expect("lease")
             .is_none()
     );
@@ -786,10 +803,115 @@ fn lease_work(finished: usize) -> u64 {
         }),
     )
     .expect("handler");
-    recalld::queue::lease_on(&mut conn, now, ASR)
+    recalld::queue::lease_on(&mut conn, now, ASR, &house())
         .expect("lease")
         .expect("job");
     steps.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The clips a runner is handed one after another, none finished.
+fn handed_out(root: &std::path::Path, mics: &Microphones) -> Vec<String> {
+    let now: DateTime<Utc> = "2026-12-22T12:10:00Z".parse().expect("t");
+    std::iter::from_fn(|| queue::lease(root, now, ASR, mics).expect("lease"))
+        .map(|job| job.filename.trim_end_matches(".opus").to_owned())
+        .collect()
+}
+
+fn queue_clips(root: &std::path::Path, clips: &[(&str, &str)]) {
+    for (source, stamp) in clips {
+        let name = mic_row(root, source, stamp);
+        store::open(root)
+            .expect("db")
+            .execute(
+                "INSERT INTO jobs (kind, filename, created_utc) VALUES (?1, ?2, '2026-12-22T12:05:00Z')",
+                (Kind::TranscribeSegment, &name),
+            )
+            .expect("job");
+    }
+}
+
+/// Every microphone hears the same conversation. All copies of a minute before
+/// the next one left half of a call unread for over two hours; one copy of each
+/// minute keeps up with the talking.
+#[test]
+fn every_minute_gets_one_copy_before_any_gets_a_second() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    queue_clips(
+        dir.path(),
+        &[
+            ("usb", "20261222T120000"),
+            ("geb", "20261222T120012"),
+            ("phone", "20261222T115951"),
+            ("usb", "20261222T120100"),
+            ("geb", "20261222T120112"),
+            ("phone", "20261222T120051"),
+        ],
+    );
+
+    assert_eq!(
+        handed_out(dir.path(), &house()),
+        [
+            "geb-20261222T120112",
+            "geb-20261222T120012",
+            "usb-20261222T120100",
+            "phone-20261222T120051",
+            "usb-20261222T120000",
+            "phone-20261222T115951",
+        ]
+    );
+}
+
+/// Someone else's recording of the same minute is not a copy of it, nor is an
+/// uploaded meeting: neither waits behind the house's.
+#[test]
+fn only_the_same_persons_microphones_are_copies() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    queue_clips(
+        dir.path(),
+        &[
+            ("usb", "20261222T120000"),
+            ("usb", "20261222T120100"),
+            ("geb", "20261222T120105"),
+            ("theirs", "20261222T120101"),
+            ("meeting", "20261222T120102"),
+        ],
+    );
+    let mut mics = house();
+    mics.insert("theirs".to_owned(), Some("m".to_owned()));
+
+    assert_eq!(
+        handed_out(dir.path(), &mics),
+        [
+            "geb-20261222T120105",
+            "meeting-20261222T120102",
+            "theirs-20261222T120101",
+            "usb-20261222T120000",
+            "usb-20261222T120100",
+        ]
+    );
+}
+
+/// A runner that died holding a minute's first copy does not keep the minute:
+/// its lease lapsed, so another copy is as good.
+#[test]
+fn a_lapsed_lease_is_no_copy() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    queue_clips(
+        dir.path(),
+        &[("usb", "20261222T120000"), ("geb", "20261222T120012")],
+    );
+    let start: DateTime<Utc> = "2026-12-22T12:10:00Z".parse().expect("t");
+    let first = lease(dir.path(), start, ASR).expect("lease").expect("job");
+    assert!(first.filename.starts_with("geb-"));
+    queue_clips(dir.path(), &[("usb", "20261222T115900")]);
+
+    // While it is held, the minute is taken and an older one goes first.
+    let held = lease(dir.path(), start, ASR).expect("lease").expect("job");
+    assert!(held.filename.starts_with("usb-20261222T1159"));
+    // Lapsed, the newest minute is wanted again, before anything older.
+    let later = start + Duration::minutes(11);
+    let again = lease(dir.path(), later, ASR).expect("lease").expect("job");
+    assert!(again.filename.contains("20261222T1200"), "{again:?}");
 }
 
 #[test]

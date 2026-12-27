@@ -4,6 +4,7 @@
 
 use rusqlite::Connection;
 use serde::Serialize;
+use std::collections::HashMap;
 
 crate::statements! {
     UNOWNED_SOURCES: Meaning = "SELECT count(*) FROM sources WHERE owner IS NULL";
@@ -13,6 +14,23 @@ crate::statements! {
     UNOWNED_TERMS: Meaning = "SELECT count(*) FROM vocabulary WHERE owner IS NULL";
     CLAIM_TERMS: Meaning = "UPDATE vocabulary SET owner = ?1 WHERE owner IS NULL";
     SOURCE_OWNER: Meaning = "SELECT owner FROM sources WHERE id = ?1";
+    MICROPHONES: Meaning = "SELECT id, owner FROM sources WHERE kind NOT IN (?1, ?2)";
+}
+
+/// Whose each microphone is, by source id. An upload is not here, nor a stream
+/// built from others: neither is one of several copies of a minute.
+pub type Microphones = HashMap<String, Option<String>>;
+
+/// # Errors
+/// If the database refuses.
+pub fn microphones(meaning: &Connection) -> rusqlite::Result<Microphones> {
+    use crate::sources::SourceKind;
+    MICROPHONES
+        .prepare(meaning)?
+        .query_map([SourceKind::Upload, SourceKind::Derived], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?
+        .collect()
 }
 
 /// What a claim found, and whether it was made.

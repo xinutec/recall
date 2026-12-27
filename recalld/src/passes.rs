@@ -5,8 +5,9 @@
 use audiocore::record_health::{Failing, Pass};
 use chrono::{DateTime, SecondsFormat, Utc};
 use std::collections::BTreeMap;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
+use tokio::sync::Notify;
 
 /// Every pass of this process.
 pub static PASSES: Passes = Passes::new();
@@ -23,6 +24,7 @@ struct State {
     running_since: Option<DateTime<Utc>>,
     last_end: Option<DateTime<Utc>>,
     failing: Option<(DateTime<Utc>, String)>,
+    woken: Arc<Notify>,
 }
 
 impl Passes {
@@ -45,6 +47,7 @@ impl Passes {
                     running_since: None,
                     last_end: None,
                     failing: None,
+                    woken: Arc::default(),
                 },
             );
         });
@@ -103,6 +106,26 @@ impl Passes {
         };
         self.ended(name, Utc::now(), error);
         done
+    }
+
+    /// There is work for pass `name`: it runs now, or again if it is running.
+    pub fn wake(&self, name: &'static str) {
+        self.update(name, |s| s.woken.notify_one());
+    }
+
+    /// The pause before pass `name` runs again: `pause`, or until [`Self::wake`].
+    pub async fn rest(&self, name: &'static str, pause: Duration) {
+        let woken = self.with(|m| m.get(name).map(|s| s.woken.clone()));
+        let work = async {
+            match woken {
+                Some(woken) => woken.notified().await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            () = tokio::time::sleep(pause) => {}
+            () = work => {}
+        }
     }
 
     #[must_use]

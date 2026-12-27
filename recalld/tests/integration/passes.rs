@@ -109,3 +109,28 @@ async fn a_run_that_panics_is_a_failure_not_a_dead_loop() {
     assert!(failing.error.contains("panicked"), "{}", failing.error);
     assert_eq!(passes.report()[0].running_since_utc, None);
 }
+
+/// A pass sleeps its pause, or until there is work; work that comes while it
+/// runs is not missed.
+#[tokio::test]
+async fn a_woken_pass_does_not_wait_out_its_pause() {
+    let hour = std::time::Duration::from_hours(1);
+    let passes = Passes::new();
+    passes.register("speech", hour, at(0));
+    let soon = |rest| tokio::time::timeout(std::time::Duration::from_millis(200), rest);
+
+    // Woken while it was still running, before it rests.
+    passes.wake("speech");
+    soon(passes.rest("speech", hour))
+        .await
+        .expect("there was work already");
+    soon(passes.rest("speech", hour))
+        .await
+        .expect_err("one wake is one run");
+
+    let (rested, ()) = tokio::join!(soon(passes.rest("speech", hour)), async {
+        passes.wake("another");
+        passes.wake("speech");
+    });
+    rested.expect("woken while resting");
+}

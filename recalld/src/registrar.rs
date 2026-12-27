@@ -10,12 +10,13 @@ use chrono::Duration;
 crate::statements! {
     CAPTURE_SOURCES: Meaning =
         "SELECT id FROM sources WHERE kind NOT IN (?1, ?2)";
+    /// Newest first; of two copies stamped the same second, the first to arrive.
     UNWRITTEN: Ingest =
         "SELECT s.filename, s.source FROM segments s
              WHERE s.source != ?1
                AND NOT EXISTS (SELECT 1 FROM pass_ledger l
                                WHERE l.kind = ?2 AND l.filename = s.filename)
-             ORDER BY s.start_utc DESC";
+             ORDER BY s.start_utc DESC, s.rowid";
     ADD_AUDIO_SEGMENT: Meaning =
         "INSERT OR IGNORE INTO audio_segments
                  (source_id, path, start_utc, end_utc, sample_rate, channels)

@@ -485,6 +485,7 @@ pub async fn create_session_route(
                 &crate::ingest::sha256_hex(&form.bytes),
                 Utc::now(),
             )?;
+            crate::passes::PASSES.wake("speech");
             crate::tags::add_for_upload(&meaning, &source, &tags)?;
             let tags = crate::tags::of_session(&meaning, &source)?;
             Ok(created(

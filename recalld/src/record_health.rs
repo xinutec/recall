@@ -6,7 +6,7 @@
 //! The fleet measures, the doctor grades (`doctor/src/record.rs`), as for the
 //! live tier.
 
-use crate::same_speech::{COPY_SECONDS, same_span};
+use crate::same_speech::{COPY_SECONDS, SAME_MINUTE_SECONDS, same_span};
 use audiocore::instant::IngestStamp;
 use audiocore::job::Kind;
 use audiocore::record_health::{
@@ -52,10 +52,6 @@ crate::statements! {
         "SELECT kind, count(*), min(created_utc) FROM jobs
          WHERE done_utc IS NULL GROUP BY kind ORDER BY kind";
 }
-
-/// How far apart two microphones' clips of one minute start at most: each
-/// recorder cuts its own minutes.
-const SAME_MINUTE_SECONDS: i64 = 30;
 
 /// Where the faults [`crate::route`] keeps are, under the data root.
 pub fn fault_log(root: &Path) -> std::path::PathBuf {

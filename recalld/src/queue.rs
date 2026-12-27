@@ -2,27 +2,31 @@
 //!
 //! Jobs are derived from the blobs, never enqueued, so a missed enqueue cannot
 //! strand audio. Leases are time-bounded: a dead runner's job is offered
-//! again. Newest clip first: what is being said now outranks backfill.
+//! again. Newest first, and one microphone's copy of a minute before any
+//! other's ([`next`]): what is being said now outranks backfill, and being
+//! able to read a minute outranks reading it better.
 
-use crate::same_speech::COPY_SECONDS;
+use crate::owners::Microphones;
+use crate::same_speech::{COPY_SECONDS, SAME_MINUTE_SECONDS};
 use crate::store::{self, ROOM_SOURCE};
 use audiocore::instant::IngestStamp;
 use audiocore::job::Kind;
 use audiocore::work::{Job, JobId};
 use chrono::{DateTime, Duration, Utc};
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::Connection;
 use std::path::Path;
 
 crate::statements! {
-    /// Ordered by capture time, not filename, which would drain one source
-    /// before the next. Enrolment goes first: it follows what a person typed,
-    /// usually on an old clip, and only a few are derived per pass.
+    /// The jobs to hand out, by capture time, not filename, which would drain
+    /// one source before the next. Enrolment goes first: it follows what a
+    /// person typed, usually on an old clip, and only a few are derived per
+    /// pass.
     ///
     /// `?2` is the kinds the runner can do, as a JSON array; `?3` enrolment.
     /// A lapsed lease is offered again at once the first time, then after ?4
     /// seconds, and each time after twice as long and ?4 more ([`MAX_ATTEMPTS`]).
-    LEASE: Ingest =
-        "SELECT j.id, j.kind, j.filename, s.source FROM jobs j
+    OFFERABLE: Ingest =
+        "SELECT j.id, j.kind, j.filename, s.source, s.start_utc FROM jobs j
          JOIN segments s ON s.filename = j.filename
          WHERE j.state IN ('queued', 'leased')
            AND (j.leased_until IS NULL
@@ -30,8 +34,15 @@ crate::statements! {
                             printf('+%d seconds', ?4 * ((1 << max(j.attempts - 1, 0)) - 1))) < ?1)
            AND j.done_utc IS NULL
            AND j.kind IN (SELECT value FROM json_each(?2))
-         ORDER BY (j.kind = ?3) DESC, s.start_utc DESC, j.filename DESC
-         LIMIT 1";
+         ORDER BY (j.kind = ?3) DESC, s.start_utc DESC, j.filename DESC";
+    /// The other sources whose clip starting between ?2 and ?3 has its ?1 job
+    /// done, or with a runner at ?5. `CROSS JOIN`: the minute's few clips first,
+    /// or SQLite goes through every finished job.
+    TAKEN: Ingest =
+        "SELECT o.source FROM segments o
+         CROSS JOIN jobs d ON d.kind = ?1 AND d.filename = o.filename
+         WHERE o.start_utc BETWEEN ?2 AND ?3 AND o.source != ?4
+           AND (d.done_utc IS NOT NULL OR d.leased_until >= ?5)";
     /// Finished `?2` jobs that succeeded with no `?1` job yet, and only then
     /// their results: reading every result costs 25 s on a cold disk. A read:
     /// as an `INSERT … SELECT` it held the write lock across the scan, and
@@ -189,10 +200,81 @@ pub fn derive_segment_jobs(
     Ok(inserted)
 }
 
-/// Lease the newest queued or lapsed job of a kind in `kinds` (what the runner
-/// can do: it holds one shim's weights). Empty `kinds` leases nothing.
-pub fn lease(root: &Path, now: DateTime<Utc>, kinds: &[Kind]) -> rusqlite::Result<Option<Job>> {
-    lease_on(&mut store::open(root)?, now, kinds)
+/// Whether another of `offer`'s owner's microphones has the same work on the
+/// same minute done or under way. Never for an upload, which no microphone
+/// copies.
+fn has_a_copy(
+    taken: &mut rusqlite::Statement<'_>,
+    offer: &Job,
+    start: DateTime<Utc>,
+    now: DateTime<Utc>,
+    mics: &Microphones,
+) -> rusqlite::Result<bool> {
+    let Some(owner) = mics.get(&offer.source) else {
+        return Ok(false);
+    };
+    let near = Duration::seconds(SAME_MINUTE_SECONDS);
+    let mut rows = taken.query((
+        offer.kind,
+        IngestStamp::of(start - near),
+        IngestStamp::of(start + near),
+        &offer.source,
+        IngestStamp::of(now),
+    ))?;
+    while let Some(r) = rows.next()? {
+        if mics.get(&r.get::<_, String>(0)?) == Some(owner) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// The job to hand out next: the newest minute with no copy of the work yet;
+/// once every minute has one, the newest of the copies left.
+fn next(
+    conn: &Connection,
+    now: DateTime<Utc>,
+    kinds: &str,
+    mics: &Microphones,
+) -> rusqlite::Result<Option<Job>> {
+    let mut offerable = OFFERABLE.prepare(conn)?;
+    let mut taken = TAKEN.prepare(conn)?;
+    let mut rows = offerable.query((
+        IngestStamp::of(now),
+        kinds,
+        Kind::EnrollSpeaker,
+        LEASE_TTL_S,
+    ))?;
+    let mut copy = None;
+    while let Some(r) = rows.next()? {
+        let offer = Job {
+            id: JobId::from_stored(r.get(0)?),
+            kind: r.get(1)?,
+            filename: r.get(2)?,
+            source: r.get(3)?,
+            // Filled by the caller, which can reach the meaning plane.
+            spans: Vec::new(),
+            language: None,
+            prompt: None,
+        };
+        let start = r.get::<_, IngestStamp>(4)?.utc();
+        if offer.kind == Kind::EnrollSpeaker || !has_a_copy(&mut taken, &offer, start, now, mics)? {
+            return Ok(Some(offer));
+        }
+        copy.get_or_insert(offer);
+    }
+    Ok(copy)
+}
+
+/// Lease the [`next`] queued or lapsed job of a kind in `kinds` (what the
+/// runner can do: it holds one shim's weights). Empty `kinds` leases nothing.
+pub fn lease(
+    root: &Path,
+    now: DateTime<Utc>,
+    kinds: &[Kind],
+    mics: &Microphones,
+) -> rusqlite::Result<Option<Job>> {
+    lease_on(&mut store::open(root)?, now, kinds, mics)
 }
 
 /// [`lease`] on an open ingest plane.
@@ -203,6 +285,7 @@ pub fn lease_on(
     conn: &mut Connection,
     now: DateTime<Utc>,
     kinds: &[Kind],
+    mics: &Microphones,
 ) -> rusqlite::Result<Option<Job>> {
     // One short write: two runners must not lease the same job.
     let tx = crate::sql::write(conn)?;
@@ -212,29 +295,7 @@ pub fn lease_on(
     let kinds: Vec<&str> = kinds.iter().map(|k| k.as_str()).collect();
     let kinds = serde_json::to_string(&kinds)
         .map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
-    let job: Option<Job> = LEASE
-        .query_row(
-            conn,
-            (
-                IngestStamp::of(now),
-                kinds,
-                Kind::EnrollSpeaker,
-                LEASE_TTL_S,
-            ),
-            |r| {
-                Ok(Job {
-                    id: JobId::from_stored(r.get(0)?),
-                    kind: r.get(1)?,
-                    filename: r.get(2)?,
-                    source: r.get(3)?,
-                    // Filled by the caller, which can reach the meaning plane.
-                    spans: Vec::new(),
-                    language: None,
-                    prompt: None,
-                })
-            },
-        )
-        .optional()?;
+    let job = next(conn, now, &kinds, mics)?;
     if let Some(job) = &job {
         LEASE_JOB.execute(
             conn,

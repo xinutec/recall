@@ -39,7 +39,7 @@ crate::statements! {
 pub use audiocore::vad::UNKNOWN_SECONDS;
 
 /// Measure up to `batch` unmeasured segments, newest first. Returns rows
-/// written. The detector loads once per batch (~2 s, against ~0.5 s a clip).
+/// written.
 ///
 /// # Errors
 /// Only for database failures. An undecodable blob is stored as

@@ -22,6 +22,8 @@ pub fn ensure(conn: &Connection) -> rusqlite::Result<()> {
          );
          CREATE INDEX IF NOT EXISTS segments_source_start
              ON segments (source, start_utc);
+         -- One minute's clips, whatever recorded them (`queue`).
+         CREATE INDEX IF NOT EXISTS segments_start ON segments (start_utc);
 
          CREATE TABLE IF NOT EXISTS segment_speech (
              filename       TEXT PRIMARY KEY REFERENCES segments (filename),

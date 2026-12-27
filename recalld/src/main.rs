@@ -568,20 +568,23 @@ fn spawn_speech_scanner(root: PathBuf) {
                 Some(0) => Some(IDLE),
                 Some(n) => {
                     tracing::info!(measured = n, "speech: batch complete");
+                    // A clip can be shown, and queued, once it is measured.
+                    PASSES.wake("segment-register");
+                    PASSES.wake("segment-derive");
                     None
                 }
                 None => Some(BACKOFF),
             };
             if let Some(pause) = pause {
-                tokio::time::sleep(pause).await;
+                PASSES.rest("speech", pause).await;
             }
         }
     });
 }
 
-/// Derive transcription jobs for microphone clips not yet transcribed. A timer, not
-/// part of `queue::lease`: it spans both planes and scans one. The batch bound
-/// keeps a runner from being handed days of backlog at once.
+/// Derive transcription jobs for clips not yet transcribed, as the speech pass
+/// measures them; the timer catches what it missed. Not part of `queue::lease`:
+/// it spans both planes and scans one.
 fn spawn_segment_deriver(root: PathBuf) {
     const EVERY: std::time::Duration = std::time::Duration::from_mins(10);
     const BATCH: usize = 50;
@@ -599,18 +602,21 @@ fn spawn_segment_deriver(root: PathBuf) {
                 }
                 recalld::queue::derive_segment_jobs(&ingest, &meaning, now, BATCH)
             };
-            if let Some(queued) = PASSES.run("segment-derive", job, |_| None).await
-                && queued > 0
-            {
+            let queued = PASSES.run("segment-derive", job, |_| None).await;
+            if let Some(queued) = queued.filter(|n| *n > 0) {
                 tracing::info!(queued, "segments: transcribe jobs derived");
             }
-            tokio::time::sleep(EVERY).await;
+            // A full batch left clips behind: on with them.
+            if queued != Some(BATCH) {
+                PASSES.rest("segment-derive", EVERY).await;
+            }
         }
     });
 }
 
-/// Register microphone clips in the meaning plane, so their lines have audio.
-/// Bounded: `upload::probe` decodes the whole file.
+/// Register microphone clips in the meaning plane, so their lines have audio,
+/// as the speech pass measures them; the timer catches what it missed. In
+/// batches: `upload::probe` decodes the whole file.
 ///
 /// To reverse it, both planes:
 ///
@@ -638,7 +644,8 @@ fn spawn_segment_registrar(root: PathBuf) {
             };
             // Logged when the pass decided a clip; `waiting` (an unknown
             // recorder keeps it high) and `known` alone are not news.
-            if let Some(pass) = PASSES.run("segment-register", job, |_| None).await
+            let pass = PASSES.run("segment-register", job, |_| None).await;
+            if let Some(pass) = &pass
                 && pass.added + pass.unreadable + pass.covered > 0
             {
                 tracing::info!(
@@ -651,7 +658,10 @@ fn spawn_segment_registrar(root: PathBuf) {
                     "segments: registered for playback"
                 );
             }
-            tokio::time::sleep(EVERY).await;
+            // A full batch left clips behind: on with them.
+            if pass.is_none_or(|p| p.probed < BATCH) {
+                PASSES.rest("segment-register", EVERY).await;
+            }
         }
     });
 }

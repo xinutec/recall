@@ -423,6 +423,7 @@ fn enrolment_outranks_capture_time_or_it_would_never_be_leased() {
         dir.path(),
         at("2026-09-12T12:00:00Z"),
         &[Kind::DiarizeSegment, Kind::EnrollSpeaker],
+        &recalld::owners::Microphones::new(),
     )
     .expect("lease")
     .expect("a job");
