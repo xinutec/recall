@@ -116,6 +116,17 @@ let
         StandardErrorPath = "${logs}/${name}.err.log";
       } // extra;
     };
+
+  # What stands between speech and its text. Not the background class: it gets only
+  # what other programs leave, and on this Mac builds run all day. At a load of 60, a
+  # clip whose model had to load first took over 14 minutes there, 85 s as Standard
+  # and 10 s like this. `nice` puts these in order, all behind the recorder, which
+  # has none.
+  towardsText = nice: {
+    ProcessType = "Interactive";
+    LowPriorityIO = true;
+    Nice = nice;
+  };
 in
 {
   # launchd cannot create this: it opens the stdio paths at spawn, and a missing
@@ -187,6 +198,7 @@ in
             --shim ${venvPython} -m recall.shim_asr
       '';
     };
+    extra = towardsText 5;
   };
 
   # The USB mic, the continuous recording. A renamed or missing --device makes sox
@@ -262,8 +274,6 @@ in
   # KeepAlive, not a StartInterval timer: the shim holds the Whisper weights
   # from one job to the next, and a periodic agent would reload them for each.
   #
-  # Nice and LowPriorityIO: transcription must never compete with the recorder.
-  #
   # The same Whisper process also transcribes messages' voice messages when
   # recall's queue is empty (`runner --messages-url`), once their token is in
   # ~/.config/messages/transcriber.env: never in recall's env file, and never
@@ -304,12 +314,7 @@ in
             --shim ${venvPython} -m recall.shim_asr
       '';
     };
-    extra = {
-      KeepAlive = true;
-      RunAtLoad = true;
-      LowPriorityIO = true;
-      Nice = 10;
-    };
+    extra = towardsText 10;
   };
 
   # The speaker runner: the same binary and loop, driving `shim_voices`. The shim
@@ -345,12 +350,7 @@ in
             --shim ${venvPython} -m recall.shim_voices
       '';
     };
-    extra = {
-      KeepAlive = true;
-      RunAtLoad = true;
-      LowPriorityIO = true;
-      Nice = 15;
-    };
+    extra = towardsText 15;
   };
 
   # Delivery: every closed segment to recalld on Isis, counted as delivered only
@@ -378,12 +378,9 @@ in
         }/bin/audiod upload --root ${out} --url ${ingest} --max 500
       '';
     };
-    extra = {
+    extra = towardsText 5 // {
       KeepAlive = false;
-      RunAtLoad = true;
       StartInterval = 60;
-      LowPriorityIO = true;
-      Nice = 10;
     };
   };
 
