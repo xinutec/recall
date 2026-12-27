@@ -871,6 +871,13 @@ pub const MIGRATIONS: &[&str] = &[
     DROP TABLE session_tags;
     ALTER TABLE session_tags_v67 RENAME TO session_tags;
 "#,
+    // v68
+    r#"
+    -- The names people gave lines, for the names list: a person's own by the
+    -- source, so with the source and live columns the views filter on.
+    CREATE INDEX IF NOT EXISTS rendered_label
+        ON rendered_lines (speaker_label, source_id, live_id) WHERE speaker_label IS NOT NULL;
+"#,
 ];
 
 /// Bring `conn` up to the latest version, running only the steps it has not had.

@@ -311,15 +311,18 @@ pub fn open(root: &Path) -> rusqlite::Result<Connection> {
 /// connection sees only the viewer's sources, lines, corrections, tags, names
 /// and glossary.
 /// Live lines carry no source; they are the Mac's own mic's (a `coreaudio`
-/// source), so its owner sees them.
+/// source), so its owner sees them. That rule is a `CASE`, and an edit's clip an
+/// `EXISTS`: with `OR`, or `IN` over the lines, SQLite reads every line before a
+/// page's first.
 const VIEWER_SCHEMA: &str = "
     CREATE TEMP VIEW sources AS
         SELECT * FROM main.sources WHERE owner = (SELECT owner FROM temp.viewer);
     CREATE TEMP VIEW rendered_lines AS
         SELECT * FROM main.rendered_lines
-        WHERE source_id IN (SELECT id FROM temp.sources)
-           OR (source_id IS NULL AND live_id IS NOT NULL
-               AND EXISTS (SELECT 1 FROM temp.sources WHERE kind = 'coreaudio'));
+        WHERE CASE WHEN source_id IS NULL
+                   THEN live_id IS NOT NULL
+                        AND EXISTS (SELECT 1 FROM temp.sources WHERE kind = 'coreaudio')
+                   ELSE source_id IN (SELECT id FROM temp.sources) END;
     CREATE TEMP VIEW live_lines AS
         SELECT * FROM main.live_lines
         WHERE EXISTS (SELECT 1 FROM temp.sources WHERE kind = 'coreaudio');
@@ -330,9 +333,10 @@ const VIEWER_SCHEMA: &str = "
     CREATE TEMP VIEW edits AS
         SELECT * FROM main.edits
         WHERE source_id IN (SELECT id FROM temp.sources)
-           OR clip_id IN (SELECT clip_id FROM temp.rendered_lines);
+           OR EXISTS (SELECT 1 FROM temp.rendered_lines l WHERE l.clip_id = edits.clip_id);
     CREATE TEMP VIEW rendered_clips AS
-        SELECT * FROM main.rendered_clips WHERE clip_id IN (SELECT clip_id FROM temp.rendered_lines);
+        SELECT * FROM main.rendered_clips
+        WHERE EXISTS (SELECT 1 FROM temp.rendered_lines l WHERE l.clip_id = rendered_clips.clip_id);
     CREATE TEMP VIEW tags AS
         SELECT * FROM main.tags WHERE owner = (SELECT owner FROM temp.viewer);
     CREATE TEMP VIEW session_tags AS

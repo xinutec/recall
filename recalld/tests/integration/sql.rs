@@ -152,6 +152,55 @@ fn a_recorders_liveness_reads_its_newest_segments_only() {
     );
 }
 
+/// What a signed-in person's request reads goes by an index under that
+/// person's own views (`reads::open_as`), never through every line: a view
+/// SQLite could not look through made the home screen read the whole archive,
+/// five seconds from a cold disk.
+#[test]
+fn a_persons_pages_never_read_every_line() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    drop(migrated(dir.path()));
+    let viewer = recalld::webauth::Viewer {
+        user_id: "a".to_owned(),
+    };
+    let conn = recalld::reads::open_as(dir.path(), Some(&viewer)).expect("a person's views");
+    let mut scans = Vec::new();
+    let mut checked = 0;
+    for (module, statements) in ALL {
+        if !["audio", "edit_log", "labels", "reads"].contains(module) {
+            continue;
+        }
+        for sql in statements.iter().filter(|s| s.text().contains("SELECT")) {
+            // The least certain lines first: no index holds that order.
+            if sql.db() != Db::Meaning || sql.text().contains("ORDER BY t.asr_confidence") {
+                continue;
+            }
+            let mut plan = conn
+                .prepare(&format!("EXPLAIN QUERY PLAN {}", sql.text()))
+                .expect("plan");
+            let nulls = vec![rusqlite::types::Null; plan.parameter_count()];
+            let steps: Vec<String> = plan
+                .query_map(rusqlite::params_from_iter(nulls), |r| r.get(3))
+                .expect("steps")
+                .collect::<Result<_, _>>()
+                .expect("read");
+            checked += 1;
+            // Every line, or every line of each of the person's recorders.
+            let all = steps.iter().any(|s| {
+                s.starts_with("SCAN main.rendered_lines")
+                    || s.ends_with("rendered_source_start (source_id=?)")
+            });
+            // A page taken in order stops at its limit; a sorted one reads all.
+            let page = sql.text().contains("ORDER BY t.start_utc") && !sql.text().contains("MATCH");
+            if all || page && steps.iter().any(|s| s.contains("TEMP B-TREE")) {
+                scans.push(format!("{module}: {} — {steps:?}", sql.text()));
+            }
+        }
+    }
+    assert!(scans.is_empty(), "{}", scans.join("\n"));
+    assert!(checked > 20, "only {checked} statements checked");
+}
+
 /// A clip's identity is mapped in one place: only `clips` reads or writes the
 /// table, so no other module can join recordings by a filename or path of its
 /// own.
