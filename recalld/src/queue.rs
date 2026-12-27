@@ -19,11 +19,15 @@ crate::statements! {
     /// usually on an old clip, and only a few are derived per pass.
     ///
     /// `?2` is the kinds the runner can do, as a JSON array; `?3` enrolment.
+    /// A lapsed lease is offered again at once the first time, then after ?4
+    /// seconds, and each time after twice as long and ?4 more ([`MAX_ATTEMPTS`]).
     LEASE: Ingest =
         "SELECT j.id, j.kind, j.filename, s.source FROM jobs j
          JOIN segments s ON s.filename = j.filename
          WHERE j.state IN ('queued', 'leased')
-           AND (j.leased_until IS NULL OR j.leased_until < ?1)
+           AND (j.leased_until IS NULL
+                OR strftime('%Y-%m-%dT%H:%M:%SZ', j.leased_until,
+                            printf('+%d seconds', ?4 * ((1 << max(j.attempts - 1, 0)) - 1))) < ?1)
            AND j.done_utc IS NULL
            AND j.kind IN (SELECT value FROM json_each(?2))
          ORDER BY (j.kind = ?3) DESC, s.start_utc DESC, j.filename DESC
@@ -91,9 +95,10 @@ crate::statements! {
 /// A runner renews well inside this while it works (`renew`), so it bounds
 /// only how long a crashed runner's job waits to be offered again.
 const LEASE_TTL_S: i64 = 10 * 60;
-/// Leases a job may take before it is retired as failed; otherwise a clip that
-/// kills the shim would hold the GPU for ever.
-pub const MAX_ATTEMPTS: i64 = 3;
+/// Leases a job may take before it is retired as failed: ten, over three and a
+/// half days, each waiting longer than the last. A clip that kills the shim is
+/// given up; a server or a Mac in trouble for an evening costs a clip a few.
+pub const MAX_ATTEMPTS: i64 = 10;
 
 /// What a successful transcription is followed by: diarization (without words
 /// to align it attributes nothing) and each segment's own print.
@@ -210,7 +215,12 @@ pub fn lease_on(
     let job: Option<Job> = LEASE
         .query_row(
             conn,
-            (IngestStamp::of(now), kinds, Kind::EnrollSpeaker),
+            (
+                IngestStamp::of(now),
+                kinds,
+                Kind::EnrollSpeaker,
+                LEASE_TTL_S,
+            ),
             |r| {
                 Ok(Job {
                     id: JobId::from_stored(r.get(0)?),
@@ -220,6 +230,7 @@ pub fn lease_on(
                     // Filled by the caller, which can reach the meaning plane.
                     spans: Vec::new(),
                     language: None,
+                    prompt: None,
                 })
             },
         )

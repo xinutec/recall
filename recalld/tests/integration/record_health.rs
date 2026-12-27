@@ -2,7 +2,9 @@
 //! and minutes a mic has shown twice (`recalld::record_health`).
 
 use chrono::{DateTime, Utc};
-use recalld::record_health::{doubled_minutes, fault_log, faults_since, measure};
+use recalld::record_health::{
+    doubled_minutes, fault_log, faults_since, measure, untranscribed, waiting,
+};
 
 fn at(raw: &str) -> DateTime<Utc> {
     raw.parse().expect("an instant")
@@ -188,6 +190,132 @@ fn forgotten_minutes_since_the_window_start_are_named() {
         [
             (usb.clone(), at("2026-09-28T08:29:00Z")),
             (usb, at("2026-09-28T08:30:00Z")),
+        ]
+    );
+}
+
+/// A clip of `source` with `speech` seconds on it, and its transcription: none
+/// queued, or one that ended, well or not.
+fn heard(root: &std::path::Path, source: &str, stamp: &str, speech: f64, ended: Option<bool>) {
+    let ingest = recalld::store::open(root).expect("ingest");
+    let filename = format!("{source}-{stamp}.flac");
+    let start = audiocore::names::parse(source, &filename)
+        .expect("a segment name")
+        .start_utc;
+    recalld::store::insert(
+        &ingest,
+        &recalld::store::Row {
+            source: transcript::SourceId::parse(source).expect("source"),
+            filename: filename.clone(),
+            received_utc: audiocore::instant::IngestStamp::of(
+                start.utc() + chrono::Duration::minutes(2),
+            ),
+            start_utc: start,
+            bytes: 1,
+            sha256: "x".into(),
+            sent_utc: None,
+        },
+    )
+    .expect("row");
+    ingest
+        .execute(
+            "INSERT INTO segment_speech (filename, source, speech_seconds, computed_utc, regions)
+             VALUES (?1, ?2, ?3, '2026-12-10T16:26:00Z', '[]')",
+            rusqlite::params![filename, source, speech],
+        )
+        .expect("speech");
+    let Some(ok) = ended else { return };
+    ingest
+        .execute(
+            "INSERT INTO jobs (kind, filename, created_utc) VALUES ('transcribe-segment', ?1, '2026-12-10T16:26:00Z')",
+            [&filename],
+        )
+        .expect("job");
+    let id = audiocore::work::JobId::from_stored(ingest.last_insert_rowid());
+    let result = format!(r#"{{"ok":{ok},"result":{{"language":"nl","segments":[]}}}}"#);
+    assert!(recalld::queue::done(root, id, &result, at("2026-12-10T16:30:00Z")).expect("done"));
+}
+
+/// Two people's recorders: p's Mac mic and phone, m's phone.
+fn recorders(root: &std::path::Path) -> rusqlite::Connection {
+    drop(recalld::store::open(root).expect("ingest"));
+    let meaning = recalld::work::open_write(root).expect("meaning");
+    recalld::meaning_schema::ensure(&meaning).expect("schema");
+    meaning
+        .execute_batch(
+            "INSERT INTO sources (id, name, kind, owner) VALUES
+                 ('usb', 'USB', 'coreaudio', 'p'), ('phone', 'Phone', 'tcp_pcm', 'p'),
+                 ('theirs', 'Theirs', 'tcp_pcm', 'm');",
+        )
+        .expect("sources");
+    meaning
+}
+
+#[test]
+fn speech_nobody_can_read_is_listed_and_a_minute_another_mic_covers_is_not() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let root = dir.path();
+    let meaning = recorders(root);
+    // Given up on by every microphone of its owner's: nobody can read it.
+    heard(root, "usb", "20261210T162354", 14.0, Some(false));
+    heard(root, "phone", "20261210T162357", 12.0, Some(false));
+    // One microphone's transcript is enough, whoever else gave up.
+    heard(root, "usb", "20261210T170000", 30.0, Some(false));
+    heard(root, "phone", "20261210T170020", 30.0, Some(true));
+    // Another person's transcript of the same minute is not.
+    heard(root, "usb", "20261210T180000", 30.0, None);
+    heard(root, "theirs", "20261210T180000", 30.0, Some(true));
+    // Silence, and speech from before the window, have nothing to say.
+    heard(root, "usb", "20261210T190000", 0.0, None);
+    heard(root, "usb", "20261101T190000", 9.0, None);
+    let ingest = recalld::store::open(root).expect("ingest");
+
+    let found = untranscribed(&meaning, &ingest, at("2026-12-01T00:00:00Z")).expect("read");
+
+    let named: Vec<(&str, String)> = found
+        .iter()
+        .map(|c| (c.source.as_str(), c.start_utc.to_rfc3339()))
+        .collect();
+    assert_eq!(
+        named,
+        [
+            ("usb", "2026-12-10T16:23:54+00:00".to_owned()),
+            ("phone", "2026-12-10T16:23:57+00:00".to_owned()),
+            ("usb", "2026-12-10T18:00:00+00:00".to_owned()),
+        ]
+    );
+    assert_eq!(found[0].received_utc, at("2026-12-10T16:25:54Z"));
+}
+
+#[test]
+fn open_jobs_are_counted_by_kind_with_the_longest_wait() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let ingest = recalld::store::open(dir.path()).expect("ingest");
+    ingest
+        .execute_batch(
+            "INSERT INTO jobs (kind, filename, created_utc, done_utc) VALUES
+                 ('transcribe-segment', 'a', '2026-12-10T10:00:00Z', NULL),
+                 ('transcribe-segment', 'b', '2026-12-10T09:00:00Z', NULL),
+                 ('transcribe-segment', 'c', '2026-12-10T01:00:00Z', '2026-12-10T02:00:00Z'),
+                 ('diarize-segment', 'c', '2026-12-10T02:00:00Z', NULL);",
+        )
+        .expect("jobs");
+
+    let open = waiting(&ingest).expect("read");
+
+    let seen: Vec<(&str, usize, String)> = open
+        .iter()
+        .map(|w| (w.kind.as_str(), w.count, w.oldest_utc.to_rfc3339()))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("diarize-segment", 1, "2026-12-10T02:00:00+00:00".to_owned()),
+            (
+                "transcribe-segment",
+                2,
+                "2026-12-10T09:00:00+00:00".to_owned()
+            ),
         ]
     );
 }

@@ -713,3 +713,48 @@ async fn a_prompt_carries_only_the_sources_owners_names_and_terms() {
     let (refused, _) = get(&addr, "/sync/vocabulary/prompt", Some("sekrit")).await;
     assert_eq!(refused, 400);
 }
+
+/// A transcription job carries its own prompt, of the same one person's words;
+/// no other kind carries one.
+#[test]
+fn a_leased_transcription_carries_its_owners_prompt() {
+    use audiocore::job::Kind;
+    let dir = tempfile::tempdir().expect("tmp");
+    drop(recalld::store::open(dir.path()).expect("ingest"));
+    let meaning = recalld::work::open_write(dir.path()).expect("meaning");
+    recalld::meaning_schema::ensure(&meaning).expect("schema");
+    meaning
+        .execute_batch(
+            "INSERT INTO sources (id, name, kind, owner) VALUES
+                 ('usb', 'USB', 'coreaudio', 'p'), ('phone', 'Phone', 'tcp_pcm', 'm'),
+                 ('stray', 'Stray', 'tcp_pcm', NULL);
+             INSERT INTO speakers (owner, name) VALUES ('p', 'Oskar'), ('m', 'Mira');
+             INSERT INTO vocabulary (owner, term, created_utc) VALUES
+                 ('p', 'Zerobase', '2026-09-09T00:00:00+00:00');",
+        )
+        .expect("two people's");
+    let prompt = |source: &str, kind: Kind| {
+        let mut job = audiocore::work::Job {
+            id: audiocore::work::JobId::from_stored(1),
+            kind,
+            filename: format!("{source}-20260909T100000.flac"),
+            source: source.to_owned(),
+            spans: Vec::new(),
+            language: None,
+            prompt: None,
+        };
+        recalld::labels::attach_prompt(dir.path(), &mut job).expect("attach");
+        job.prompt
+    };
+
+    assert_eq!(
+        prompt("usb", Kind::TranscribeSegment).as_deref(),
+        Some("Oskar, Zerobase")
+    );
+    assert_eq!(
+        prompt("phone", Kind::TranscribeSegment).as_deref(),
+        Some("Mira")
+    );
+    assert_eq!(prompt("stray", Kind::TranscribeSegment), None);
+    assert_eq!(prompt("usb", Kind::DiarizeSegment), None);
+}

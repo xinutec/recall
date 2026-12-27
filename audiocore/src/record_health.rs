@@ -1,11 +1,14 @@
 //! What `GET /sync/record/health` answers: the record's own faults, measured
 //! by recalld and graded by the doctor.
 
+use crate::job::Kind;
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-/// Since the window start: requests that failed on the server's side,
-/// minutes a microphone shows twice, and minutes an operator deleted. And how
-/// each background pass is doing now.
+/// Since the window start: requests that failed on the server's side, minutes
+/// a microphone shows twice, minutes an operator deleted, and speech nobody
+/// can read yet. And how each background pass and each model's queue is doing
+/// now.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecordHealth {
@@ -15,6 +18,41 @@ pub struct RecordHealth {
     /// Recorded since the window start and deleted since (`recalld
     /// forget-span`), oldest first: deliberate, so not lost.
     pub forgotten: Vec<ForgottenMinute>,
+    /// Oldest first, what has only just arrived included.
+    pub untranscribed: Vec<Untranscribed>,
+    pub waiting: Vec<Waiting>,
+}
+
+/// A minute of speech that none of its owner's microphones has a transcript of.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Untranscribed {
+    pub source: transcript::SourceId,
+    #[serde(
+        serialize_with = "crate::instant::ser",
+        deserialize_with = "crate::instant::de"
+    )]
+    pub start_utc: DateTime<Utc>,
+    /// When it reached the server.
+    #[serde(
+        serialize_with = "crate::instant::ser",
+        deserialize_with = "crate::instant::de"
+    )]
+    pub received_utc: DateTime<Utc>,
+}
+
+/// The jobs of one kind that are not done.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Waiting {
+    pub kind: Kind,
+    pub count: usize,
+    /// When the one waiting longest was queued.
+    #[serde(
+        serialize_with = "crate::instant::ser",
+        deserialize_with = "crate::instant::de"
+    )]
+    pub oldest_utc: DateTime<Utc>,
 }
 
 /// One deleted minute of a microphone, by the instant its recording began.
@@ -26,7 +64,7 @@ pub struct ForgottenMinute {
         serialize_with = "crate::instant::ser",
         deserialize_with = "crate::instant::de"
     )]
-    pub start_utc: chrono::DateTime<chrono::Utc>,
+    pub start_utc: DateTime<Utc>,
 }
 
 /// One background pass of the server, as it last went. Instants are RFC 3339.

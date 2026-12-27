@@ -269,6 +269,37 @@ pub fn initial_prompt(conn: &Connection) -> rusqlite::Result<Option<String>> {
     })
 }
 
+/// The prompt for `source`'s recordings, from its owner's names and glossary
+/// only; none for a source nobody owns.
+///
+/// # Errors
+/// If the database refuses.
+pub fn prompt_for(root: &std::path::Path, source: &str) -> rusqlite::Result<Option<String>> {
+    let owner = crate::owners::owner_of_source(&reads::open(root)?, source)?;
+    let Some(user_id) = owner else {
+        return Ok(None);
+    };
+    initial_prompt(&reads::open_as(
+        root,
+        Some(&crate::webauth::Viewer { user_id }),
+    )?)
+}
+
+/// Give a leased transcription job its [`prompt_for`]. With the job, not asked
+/// for after it: a prompt the server could not answer cost the clip a try.
+///
+/// # Errors
+/// If the database refuses.
+pub fn attach_prompt(
+    root: &std::path::Path,
+    job: &mut audiocore::work::Job,
+) -> rusqlite::Result<()> {
+    if job.kind == audiocore::job::Kind::TranscribeSegment {
+        job.prompt = prompt_for(root, &job.source)?;
+    }
+    Ok(())
+}
+
 pub async fn speakers_route(
     State(st): State<Arc<reads::State>>,
     asked: crate::webauth::Asked,

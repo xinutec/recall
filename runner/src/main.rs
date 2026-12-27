@@ -106,9 +106,6 @@ struct Queue<'a> {
     client: &'a Client,
     kinds: &'a [Kind],
     scratch: &'a Path,
-    /// Its transcriptions are biased by its server's vocabulary, read for
-    /// each one so a new term applies from the next clip.
-    biased: bool,
     pulse: Option<&'a Path>,
 }
 
@@ -172,7 +169,6 @@ fn one(queue: &Queue, shim: &mut Shim) -> Result<bool, Failed> {
         client,
         kinds,
         scratch,
-        biased,
         pulse,
     } = *queue;
     let started = Utc::now();
@@ -188,6 +184,7 @@ fn one(queue: &Queue, shim: &mut Shim) -> Result<bool, Failed> {
         source,
         spans,
         language,
+        prompt,
     } = job;
     tracing::info!(queue, id = id.stored(), %kind, %source, %filename, "leased");
     let Some(name) = safe_name else {
@@ -195,13 +192,6 @@ fn one(queue: &Queue, shim: &mut Shim) -> Result<bool, Failed> {
         return Err(Failed::Server(client::Error::Body(format!(
             "job {id} names {filename:?}, not a plain file name"
         ))));
-    };
-    // Unreachable, the job fails and is retried: an unbiased transcript would
-    // have to be redone.
-    let prompt = if biased && kind == Kind::TranscribeSegment {
-        client.prompt(&source).map_err(Failed::Server)?
-    } else {
-        None
     };
     let clip = scratch.join(&name);
     client
@@ -315,7 +305,6 @@ fn main() {
         client: &client,
         kinds,
         scratch: &scratch,
-        biased: true,
         pulse: config.pulse.as_deref(),
     };
     // Its own scratch directory: other people's voice messages never sit
@@ -330,9 +319,6 @@ fn main() {
         client,
         kinds: &[Kind::TranscribeSegment],
         scratch: &messages_scratch,
-        // Its server serves no vocabulary: recall's names must not bias other
-        // people's messages.
-        biased: false,
         pulse: None,
     });
     tracing::info!(url = %config.base, shim = %name, kinds = ?kinds, "runner: polling");

@@ -2,13 +2,14 @@
 //! request is the job itself, queued again: it keeps showing its result until
 //! the new one replaces it, and a request still waiting can be taken back.
 
+use audiocore::instant::IngestStamp;
 use audiocore::job::Kind;
 use rusqlite::Connection;
 
 crate::statements! {
     REQUEUE: Ingest =
         "UPDATE jobs SET state = 'queued', leased_until = NULL, done_utc = NULL,
-                             attempts = 0
+                             attempts = 0, created_utc = ?3
              WHERE kind = ?1 AND filename = ?2 AND done_utc IS NOT NULL";
     /// A re-run taken back while waiting: done again, with the result it kept.
     KEEP_RESULT: Ingest =
@@ -36,7 +37,8 @@ pub fn request(ingest: &Connection, filenames: &[String]) -> rusqlite::Result<Re
     let mut out = Requested::default();
     for filename in filenames {
         let tx = crate::sql::write_shared(ingest)?;
-        let requeued = REQUEUE.execute(&tx, (Kind::TranscribeSegment, filename))?;
+        let requeued =
+            REQUEUE.execute(&tx, (Kind::TranscribeSegment, filename, IngestStamp::now()))?;
         if requeued == 0 {
             out.skipped.push(filename.clone());
             continue;

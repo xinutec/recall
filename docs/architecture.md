@@ -190,9 +190,14 @@ recorders, the Mac and the browser. It owns:
 - **The work queue.** Jobs are derived from the blobs, never enqueued, so a
   missed enqueue cannot strand audio. A lease lasts ten minutes and the runner
   renews it while its model works, so a long meeting is not handed out twice;
-  a runner that dies lets it lapse; a job nobody finishes is retired after
-  three leases. A lease reads only the open jobs, in one short write: it holds
-  the lock every upload and finish waits on. A finished transcription queues
+  a runner that dies lets it lapse. After a second lapse the job waits before
+  it is offered again, longer each time, and is given up after ten leases, over
+  three and a half days: a clip that kills the model costs little, and an
+  outage costs a clip some tries, not its transcript. The job carries what its
+  model needs (spans, a pinned language, its owner's names and glossary), so
+  nothing more can fail between the lease and the audio. A lease reads only the
+  open jobs, in one short write: it holds the lock every upload and finish
+  waits on. A finished transcription queues
   its follow-ons as it lands, and the catch-up queues any it missed (all
   of them, for a kind that is new). Kinds:
   `transcribe-segment`, then `diarize-segment` and `embed-lines` (each
@@ -283,10 +288,9 @@ one per shim, because each shim holds one model's weights. A shim is a
 long-lived Python process speaking line-delimited JSON on stdio, holding
 weights, taking one job at a time, doing no I/O beyond its stdio and the audio
 path it is handed. `asr` wraps mlx-whisper (large-v3-turbo, word timings);
-`voices` wraps pyannote (diarization and embeddings). The vocabulary the
-transcriber is biased with is read from the fleet for each transcription, as the
-clip's owner's names and glossary, so a new term applies from the next clip; a runner that cannot read it fails that job,
-which is retried, rather than transcribe unbiased.
+`voices` wraps pyannote (diarization and embeddings). A transcription is biased
+toward the clip's owner's names and glossary, which its job carries, so a new
+term applies from the next clip.
 The transcribing runner also serves messages' queue of voice messages
 (`--messages-url`), one job whenever recall's queue is empty, so one set of
 Whisper weights serves both. Those jobs carry messages' own token, get no

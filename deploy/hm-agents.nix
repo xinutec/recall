@@ -262,9 +262,6 @@ in
   # KeepAlive, not a StartInterval timer: the shim holds the Whisper weights for
   # its whole life, and a periodic agent would reload them for every job.
   #
-  # It refuses to start if the vocabulary is unreachable (an empty one is fine):
-  # transcripts made without it would have to be redone.
-  #
   # Nice and LowPriorityIO: transcription must never compete with the recorder.
   #
   # The same Whisper process also transcribes messages' voice messages when

@@ -141,9 +141,9 @@ pub struct PromptQuery {
 }
 
 /// `GET /sync/vocabulary/prompt?source=<id>`: the ASR prompt for one source's
-/// recordings, from its owner's names and glossary only; none for a source
-/// nobody owns. Refused without a source: a prompt mixing people's would bias
-/// one person's audio with another's names.
+/// recordings ([`crate::labels::prompt_for`]), for the live feed; a job carries
+/// its own. Refused without a source: a prompt mixing people's would bias one
+/// person's audio with another's names.
 pub async fn vocabulary_prompt_route(
     State(st): State<Arc<Gate>>,
     axum::extract::Query(q): axum::extract::Query<PromptQuery>,
@@ -157,13 +157,8 @@ pub async fn vocabulary_prompt_route(
     };
     let root = st.root.clone();
     crate::route::json("sync vocabulary prompt", move || {
-        let owner = crate::owners::owner_of_source(&crate::reads::open(&root)?, &source)?;
-        let Some(user_id) = owner else {
-            return Ok(Prompt { prompt: None });
-        };
-        let seen = crate::reads::open_as(&root, Some(&crate::webauth::Viewer { user_id }))?;
         Ok(Prompt {
-            prompt: crate::labels::initial_prompt(&seen)?,
+            prompt: crate::labels::prompt_for(&root, &source)?,
         })
     })
     .await

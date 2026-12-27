@@ -29,7 +29,12 @@ fn round_trips<T: Serialize + DeserializeOwned>(fixture: &str) -> T {
 
 #[test]
 fn a_lease_writes_what_the_queue_sent() {
-    for fixture in ["lease-enrol.json", "lease-pinned.json", "lease-plain.json"] {
+    for fixture in [
+        "lease-enrol.json",
+        "lease-pinned.json",
+        "lease-plain.json",
+        "lease-prompted.json",
+    ] {
         assert!(round_trips::<Lease>(fixture).job.is_some(), "{fixture}");
     }
     assert_eq!(round_trips::<Lease>("lease-empty.json").job, None);

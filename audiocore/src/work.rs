@@ -54,6 +54,11 @@ pub struct Job {
     /// to; absent, the model guesses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
+    /// For [`Kind::TranscribeSegment`] only: Whisper's `initial_prompt`, the
+    /// names and glossary of the recording's owner; absent, no biasing. Filled
+    /// at lease time, so a new term applies from the next clip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
 }
 
 impl Job {

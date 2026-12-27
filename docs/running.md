@@ -52,8 +52,9 @@ come from other writers on the volume.
 
 `GET /sync/record/health` answers with failed requests, minutes shown twice,
 minutes deleted on purpose (`forget-span`; speech-loss counts them as
-explained) and each background pass: when it last ended, and since when it has
-been failing.
+explained), speech no microphone's transcript covers (over three hours after it
+arrived, a failure), the jobs waiting for each model (a day, a failure) and each
+background pass: when it last ended, and since when it has been failing.
 A pass failing or quiet past three of its intervals (at least 10 min), or one
 run past an hour, fails. Every other server check skips when Isis does not
 answer, and with capture off nothing else goes red, so the doctor keeps
@@ -140,7 +141,7 @@ clear. The recording window is per person: the household's (asked by nobody in
 particular, or by whoever owns the Mac's own mic) is the one the Mac applies and
 confirms; anyone else's is their own, applied by their own phone
 (`capture::Whose`). The glossary is per person too: a recording is transcribed
-with its owner's names and terms only (`/sync/vocabulary/prompt?source=`). A recorder
+with its owner's names and terms only (`labels::prompt_for`). A recorder
 says whose it is with its own segment token (the ingest token table): on the
 routes open to devices it speaks for its source's owner, so its list of
 recorders is theirs and a meeting it uploads is theirs; with no identity at all

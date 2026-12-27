@@ -1,6 +1,7 @@
-//! The record's own faults, read from the server: requests it failed, and
-//! minutes a microphone shows twice. Any of either is a failure; both once
-//! went unnoticed for days.
+//! The record's own faults, read from the server: requests it failed, minutes
+//! a microphone shows twice, speech with no transcript, and work the models
+//! have not got to. Any of them is a failure; each once went unnoticed for
+//! days.
 
 use crate::check::{Check, Verdict, check};
 use audiocore::record_health::{ForgottenMinute, RecordHealth};
@@ -19,10 +20,28 @@ pub fn doubled_window() -> Duration {
     Duration::days(14)
 }
 
+/// How long speech may wait for a transcript. The newest goes first, so only a
+/// queue that has stopped, or a clip given up, takes longer.
+#[must_use]
+pub fn transcript_due() -> Duration {
+    Duration::hours(3)
+}
+
+/// How long any model's job may wait: a long evening on every microphone is
+/// done within a night.
+#[must_use]
+pub fn job_due() -> Duration {
+    Duration::hours(24)
+}
+
 const FAULTS: &str = "no request failed on the server";
 const FAULTS_EXPECTED: &str = "every save and page load in the last day answered";
 const DOUBLED: &str = "no minute is shown twice";
 const DOUBLED_EXPECTED: &str = "each mic's minute is transcribed once";
+const UNTRANSCRIBED: &str = "all speech has a transcript";
+const UNTRANSCRIBED_EXPECTED: &str = "speech is transcribed within three hours of arriving";
+const WAITING: &str = "no model's work waits a day";
+const WAITING_EXPECTED: &str = "the models keep up with what is recorded";
 
 /// # Errors
 /// A message for a skip line, naming what failed.
@@ -42,6 +61,8 @@ pub fn fetch(fleet: &crate::live::Fleet, now: DateTime<Utc>) -> Result<RecordHea
         doubled: fortnight.doubled,
         passes: recent.passes,
         forgotten: fortnight.forgotten,
+        untranscribed: fortnight.untranscribed,
+        waiting: recent.waiting,
     })
 }
 
@@ -55,7 +76,7 @@ pub fn forgotten(fetched: &Result<RecordHealth, String>) -> Vec<ForgottenMinute>
 }
 
 #[must_use]
-pub fn record_checks(fetched: &Result<RecordHealth, String>) -> Vec<Check> {
+pub fn record_checks(fetched: &Result<RecordHealth, String>, now: DateTime<Utc>) -> Vec<Check> {
     let health = match fetched {
         Ok(health) => health,
         Err(why) => return skipped(why),
@@ -93,28 +114,84 @@ pub fn record_checks(fetched: &Result<RecordHealth, String>) -> Vec<Check> {
         check("record", DOUBLED, doubled.0, doubled.1, DOUBLED_EXPECTED)
             .trend(health.doubled.count as f64, "minutes")
             .build(),
+        untranscribed_check(health, now),
+        waiting_check(health, now),
     ]
 }
 
+fn untranscribed_check(health: &RecordHealth, now: DateTime<Utc>) -> Check {
+    let late: Vec<_> = health
+        .untranscribed
+        .iter()
+        .filter(|clip| now - clip.received_utc > transcript_due())
+        .collect();
+    let (verdict, observed) = match late.first() {
+        Some(oldest) => (
+            Verdict::Fail,
+            format!(
+                "{} clip(s) of speech from the last fortnight have no transcript, from any \
+                 microphone; the oldest: {} at {}",
+                late.len(),
+                oldest.source,
+                audiocore::instant::python_isoformat_utc(oldest.start_utc)
+            ),
+        ),
+        None => (
+            Verdict::Pass,
+            "all speech from the last fortnight has a transcript".to_owned(),
+        ),
+    };
+    check(
+        "record",
+        UNTRANSCRIBED,
+        verdict,
+        observed,
+        UNTRANSCRIBED_EXPECTED,
+    )
+    .trend(late.len() as f64, "clips")
+    .build()
+}
+
+fn waiting_check(health: &RecordHealth, now: DateTime<Utc>) -> Check {
+    let hours = |since: DateTime<Utc>| (now - since).num_minutes().max(0) as f64 / 60.0;
+    let oldest = health.waiting.iter().min_by_key(|w| w.oldest_utc);
+    let (verdict, observed) = match oldest {
+        Some(w) if now - w.oldest_utc > job_due() => (
+            Verdict::Fail,
+            format!(
+                "{} {} job(s) wait, one of them for {:.0} h: is its runner working?",
+                w.count,
+                w.kind,
+                hours(w.oldest_utc)
+            ),
+        ),
+        Some(w) => (
+            Verdict::Pass,
+            format!(
+                "the longest wait is {:.1} h ({})",
+                hours(w.oldest_utc),
+                w.kind
+            ),
+        ),
+        None => (Verdict::Pass, "nothing waits".to_owned()),
+    };
+    check("record", WAITING, verdict, observed, WAITING_EXPECTED)
+        .trend(oldest.map_or(0.0, |w| hours(w.oldest_utc)), "hours")
+        .build()
+}
+
 fn skipped(why: &str) -> Vec<Check> {
-    vec![
-        check(
-            "record",
-            FAULTS,
-            Verdict::Skip,
-            why.to_owned(),
-            FAULTS_EXPECTED,
-        )
-        .build(),
-        check(
-            "record",
-            DOUBLED,
-            Verdict::Skip,
-            why.to_owned(),
-            DOUBLED_EXPECTED,
-        )
-        .build(),
+    [
+        (FAULTS, FAULTS_EXPECTED),
+        (DOUBLED, DOUBLED_EXPECTED),
+        (UNTRANSCRIBED, UNTRANSCRIBED_EXPECTED),
+        (WAITING, WAITING_EXPECTED),
     ]
+    .into_iter()
+    .map(|(label, expected)| {
+        check("record", label, Verdict::Skip, why.to_owned(), expected).build()
+    })
+    .collect()
 }
 
 #[must_use]

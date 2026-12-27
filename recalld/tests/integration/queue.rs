@@ -69,23 +69,31 @@ fn newest_first_lease_done_and_lapse() {
     assert_eq!(last.filename, older);
 }
 
+/// A job nobody finishes waits longer before each new try, so an outage cannot
+/// spend a clip's tries: three went in half an hour once, and a phone call kept
+/// no transcript. A clip that kills the shim is given up in the end.
 #[test]
-fn a_job_nobody_finishes_is_retired_after_its_attempts_are_spent() {
-    // A clip that crashes the shim is retired as a failure after the cap.
+fn a_job_nobody_finishes_is_tried_ever_more_rarely_then_given_up() {
     let dir = tempfile::tempdir().expect("tempdir");
     let start: DateTime<Utc> = "2026-09-05T12:00:00Z".parse().expect("t");
     let name = queued(dir.path(), "20260905T100000");
     let mut now = start;
-    for attempt in 1..=queue::MAX_ATTEMPTS {
-        let job = lease(dir.path(), now, ASR)
-            .expect("lease")
-            .unwrap_or_else(|| panic!("attempt {attempt} must still be offered"));
-        assert_eq!(job.filename, name);
-        now += Duration::minutes(20);
+    let mut tries = Vec::new();
+    while now < start + Duration::days(7) {
+        if let Some(job) = lease(dir.path(), now, ASR).expect("lease") {
+            assert_eq!(job.filename, name);
+            tries.push((now - start).num_minutes());
+        }
+        now += Duration::minutes(5);
     }
+
+    let within = |minutes: i64| tries.iter().filter(|t| **t <= minutes).count();
+    assert!(within(60) <= 3, "an hour's outage: {tries:?}");
+    assert!(within(6 * 60) <= 6, "an evening's: {tries:?}");
+    assert_eq!(tries.len(), queue::MAX_ATTEMPTS as usize, "{tries:?}");
     assert!(
-        lease(dir.path(), now, ASR).expect("lease").is_none(),
-        "spent: not offered again"
+        *tries.last().expect("tries") > 3 * 24 * 60,
+        "still tried days later: {tries:?}"
     );
     let (state, result): (String, String) = store::open(dir.path())
         .expect("db")

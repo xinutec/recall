@@ -323,6 +323,7 @@ fn a_leased_enrolment_job_carries_its_spans_and_other_kinds_carry_none() {
         source: "usb".to_owned(),
         spans: Vec::new(),
         language: None,
+        prompt: None,
     };
     recalld::enrol::attach_spans(f.root(), &mut enrol_job).expect("attach");
     assert_eq!(
@@ -383,6 +384,7 @@ fn a_lease_of_another_kind_does_not_need_the_meaning_plane_at_all() {
         source: "usb".to_owned(),
         spans: Vec::new(),
         language: None,
+        prompt: None,
     };
     recalld::enrol::attach_spans(empty.path(), &mut job).expect("no meaning plane, no problem");
 }

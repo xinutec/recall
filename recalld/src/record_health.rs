@@ -1,17 +1,20 @@
 //! The record's own faults, for the doctor: requests that failed on our side
 //! ([`crate::route`] keeps them), minutes a microphone shows twice, minutes an
-//! operator deleted ([`crate::forget`]), and how each background pass is doing
-//! ([`crate::passes`]).
+//! operator deleted ([`crate::forget`]), speech with no transcript, and how
+//! each background pass ([`crate::passes`]) and model queue is doing.
 //!
 //! The fleet measures, the doctor grades (`doctor/src/record.rs`), as for the
 //! live tier.
 
 use crate::same_speech::{COPY_SECONDS, same_span};
+use audiocore::instant::IngestStamp;
+use audiocore::job::Kind;
 use audiocore::record_health::{
-    Doubled, DoubledMinute, Fault, Faults, ForgottenMinute, RecordHealth,
+    Doubled, DoubledMinute, Fault, Faults, ForgottenMinute, RecordHealth, Untranscribed, Waiting,
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use rusqlite::Connection;
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
 crate::statements! {
@@ -34,7 +37,25 @@ crate::statements! {
            AND EXISTS (SELECT 1 FROM rendered_lines t WHERE t.audio_segment_id = b.id
                          AND t.hidden_reason IS NULL)
          ORDER BY a.start_utc DESC";
+    /// Clips since ?1 with speech on them, and whether each was transcribed: a
+    /// transcription that succeeds queues its ?2, a diarization, in the same
+    /// write (`queue::done`), so no result is read.
+    HEARD: Ingest =
+        "SELECT s.source, s.start_utc, s.received_utc,
+                EXISTS (SELECT 1 FROM jobs d WHERE d.kind = ?2 AND d.filename = s.filename)
+         FROM segments s
+         JOIN segment_speech p ON p.filename = s.filename
+         WHERE s.start_utc >= ?1 AND p.speech_seconds > 0.0
+         ORDER BY s.start_utc, s.filename";
+    OWNERS: Meaning = "SELECT id, owner FROM sources";
+    OPEN_JOBS: Ingest =
+        "SELECT kind, count(*), min(created_utc) FROM jobs
+         WHERE done_utc IS NULL GROUP BY kind ORDER BY kind";
 }
+
+/// How far apart two microphones' clips of one minute start at most: each
+/// recorder cuts its own minutes.
+const SAME_MINUTE_SECONDS: i64 = 30;
 
 /// Where the faults [`crate::route`] keeps are, under the data root.
 pub fn fault_log(root: &Path) -> std::path::PathBuf {
@@ -130,6 +151,65 @@ pub fn forgotten_minutes(
     rows.collect()
 }
 
+/// Speech recorded since `since` that nobody can read: no transcript of the
+/// clip, nor of the same minute from another of its owner's microphones.
+///
+/// # Errors
+/// If either database refuses.
+pub fn untranscribed(
+    meaning: &Connection,
+    ingest: &Connection,
+    since: DateTime<Utc>,
+) -> rusqlite::Result<Vec<Untranscribed>> {
+    let owners: HashMap<String, Option<String>> = OWNERS
+        .prepare(meaning)?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut transcribed: BTreeSet<(Option<&str>, DateTime<Utc>)> = BTreeSet::new();
+    let mut waiting = Vec::new();
+    let mut stmt = HEARD.prepare(ingest)?;
+    let mut rows = stmt.query((IngestStamp::of(since), Kind::DiarizeSegment))?;
+    while let Some(r) = rows.next()? {
+        let clip = Untranscribed {
+            source: crate::sql::source_id(r, 0)?,
+            start_utc: r.get::<_, IngestStamp>(1)?.utc(),
+            received_utc: r.get::<_, IngestStamp>(2)?.utc(),
+        };
+        let owner = owners.get(clip.source.as_str()).and_then(Option::as_deref);
+        if r.get(3)? {
+            transcribed.insert((owner, clip.start_utc));
+        } else {
+            waiting.push((owner, clip));
+        }
+    }
+    let near = Duration::seconds(SAME_MINUTE_SECONDS);
+    Ok(waiting
+        .into_iter()
+        .filter(|(owner, clip)| {
+            let minute = (*owner, clip.start_utc - near)..=(*owner, clip.start_utc + near);
+            transcribed.range(minute).next().is_none()
+        })
+        .map(|(_, clip)| clip)
+        .collect())
+}
+
+/// The open jobs, by kind.
+///
+/// # Errors
+/// If the database refuses.
+pub fn waiting(ingest: &Connection) -> rusqlite::Result<Vec<Waiting>> {
+    OPEN_JOBS
+        .prepare(ingest)?
+        .query_map([], |r| {
+            Ok(Waiting {
+                kind: r.get(0)?,
+                count: r.get::<_, u32>(1)? as usize,
+                oldest_utc: r.get::<_, IngestStamp>(2)?.utc(),
+            })
+        })?
+        .collect()
+}
+
 /// All of it, for the route.
 ///
 /// # Errors
@@ -146,10 +226,13 @@ pub fn measure(root: &Path, since: DateTime<Utc>) -> rusqlite::Result<RecordHeal
         }),
     });
     let meaning = crate::reads::open(root)?;
+    let ingest = crate::store::open(root)?;
     Ok(RecordHealth {
         faults,
         doubled: doubled_minutes(&meaning, since)?,
         passes: crate::passes::PASSES.report(),
         forgotten: forgotten_minutes(&meaning, since)?,
+        untranscribed: untranscribed(&meaning, &ingest, since)?,
+        waiting: waiting(&ingest)?,
     })
 }

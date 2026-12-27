@@ -149,7 +149,7 @@ fn live_checks(
         deaf::window(),
     )));
     let record = record::fetch(&fleet, now);
-    checks.extend(record::record_checks(&record));
+    checks.extend(record::record_checks(&record, now));
     checks.extend(passes::pass_checks(&record, now));
     let answer = record.as_ref().map(|_| ()).map_err(Clone::clone);
     checks.push(reach::reach_check(
