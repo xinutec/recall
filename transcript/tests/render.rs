@@ -445,10 +445,7 @@ fn the_speaker_is_a_persons_naming_then_the_voice_then_the_print_then_the_label(
         speaker(&[], &[]),
         Some(Speaker::Cluster("SPEAKER_00".into()))
     );
-    let prints = [Voiceprint {
-        person: "Alex".into(),
-        vector: vec![1.0, 0.0],
-    }];
+    let prints = [Voiceprint::new("Alex", &[1.0, 0.0])];
     assert!(
         matches!(speaker(&[], &prints), Some(Speaker::Guess { ref name, .. }) if name == "Alex")
     );
@@ -815,14 +812,8 @@ fn merged(second: Vec<f64>) -> (Heard, Voices, [Voiceprint; 2]) {
         segment_prints: vec![(0, vec![0.98, 0.1, 0.0]), (1, second)],
     };
     let enrolled = [
-        Voiceprint {
-            person: "Alex".into(),
-            vector: vec![1.0, 0.0, 0.0],
-        },
-        Voiceprint {
-            person: "Sam".into(),
-            vector: vec![0.0, 1.0, 0.0],
-        },
+        Voiceprint::new("Alex", &[1.0, 0.0, 0.0]),
+        Voiceprint::new("Sam", &[0.0, 1.0, 0.0]),
     ];
     (h, v, enrolled)
 }

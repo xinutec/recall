@@ -38,10 +38,7 @@ fn every_case_matches_the_python_name_and_score() {
     let prints: Vec<Voiceprint> = f
         .voiceprints
         .iter()
-        .map(|p| Voiceprint {
-            person: p.person.clone(),
-            vector: p.vector.clone(),
-        })
+        .map(|p| Voiceprint::new(p.person.clone(), &p.vector))
         .collect();
     assert!(!f.cases.is_empty(), "an empty corpus proves nothing");
 
@@ -89,10 +86,7 @@ fn an_embedding_of_silence_scores_a_number_not_a_nan() {
     let prints: Vec<Voiceprint> = f
         .voiceprints
         .iter()
-        .map(|p| Voiceprint {
-            person: p.person.clone(),
-            vector: p.vector.clone(),
-        })
+        .map(|p| Voiceprint::new(p.person.clone(), &p.vector))
         .collect();
     let zeros = f
         .cases
@@ -113,14 +107,8 @@ fn with_nobody_enrolled_there_is_no_guess_at_all() {
 #[test]
 fn an_embedding_that_is_not_a_number_gets_no_guess() {
     let prints = [
-        Voiceprint {
-            person: "a".to_owned(),
-            vector: vec![1.0, 0.0],
-        },
-        Voiceprint {
-            person: "b".to_owned(),
-            vector: vec![0.0, 1.0],
-        },
+        Voiceprint::new("a", &[1.0, 0.0]),
+        Voiceprint::new("b", &[0.0, 1.0]),
     ];
     assert!(match_one(&[f64::NAN, 0.5], &prints).is_none());
 }

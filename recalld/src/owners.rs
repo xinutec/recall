@@ -15,6 +15,18 @@ crate::statements! {
     CLAIM_TERMS: Meaning = "UPDATE vocabulary SET owner = ?1 WHERE owner IS NULL";
     SOURCE_OWNER: Meaning = "SELECT owner FROM sources WHERE id = ?1";
     MICROPHONES: Meaning = "SELECT id, owner FROM sources WHERE kind NOT IN (?1, ?2)";
+    SOURCE_OWNERS: Meaning = "SELECT id, owner FROM sources";
+}
+
+/// Whose each source is.
+///
+/// # Errors
+/// If the database refuses.
+pub fn by_source(meaning: &Connection) -> rusqlite::Result<HashMap<String, Option<String>>> {
+    SOURCE_OWNERS
+        .prepare(meaning)?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect()
 }
 
 /// Whose each microphone is, by source id. An upload is not here, nor a stream

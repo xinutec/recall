@@ -212,8 +212,11 @@ recorders, the Mac and the browser. It owns:
   behind days of backlog.
 - **The passes.** `view` renders every clip whose inputs moved (its results,
   its speech measurement, the newest act on it or its session, the
-  voiceprints), and every clip once at start, since render's rules may have
-  changed with the binary; a person's act renders its clip before the reply.
+  voiceprints), and every clip once when a new build starts, since render's
+  rules may have changed with it; a person's act renders its clip before the
+  reply. A clip with nothing new but its owner's voiceprints waits until nobody
+  has named a voice for an hour, since each new print is a reason to render every
+  clip they have.
   `enrol` turns a person's naming into a voiceprint and forgets one whose
   naming was taken back or renamed. `registrar` gives a microphone clip the
   audio row its lines hang from. Every terminal decision that writes nothing

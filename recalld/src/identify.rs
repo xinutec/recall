@@ -5,7 +5,6 @@ crate::statements! {
     ENROLLED: Meaning =
         "SELECT s.owner, s.name, e.vector FROM speakers s
          JOIN speaker_embeddings e ON e.speaker_id = s.id";
-    SOURCE_OWNERS: Meaning = "SELECT id, owner FROM sources";
 }
 
 pub use transcript::voice::{Guess, SOFTMAX_TEMPERATURE, Voiceprint, match_one};
@@ -44,14 +43,10 @@ impl Roster {
                     .prints
                     .entry(owner)
                     .or_default()
-                    .push(Voiceprint { person, vector });
+                    .push(Voiceprint::new(person, &vector));
             }
         }
-        let mut stmt = SOURCE_OWNERS.prepare(conn)?;
-        for row in stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))? {
-            let (source, owner) = row?;
-            roster.owners.insert(source, owner);
-        }
+        roster.owners = crate::owners::by_source(conn)?;
         Ok(roster)
     }
 
@@ -59,11 +54,6 @@ impl Roster {
     #[must_use]
     pub fn owner_of(&self, source: &str) -> Option<&str> {
         self.owners.get(source).and_then(Option::as_deref)
-    }
-
-    /// Every source with a row.
-    pub fn sources(&self) -> impl Iterator<Item = &str> {
-        self.owners.keys().map(String::as_str)
     }
 
     /// The prints a voice on `source` is matched against.

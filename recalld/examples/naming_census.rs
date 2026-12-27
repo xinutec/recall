@@ -79,7 +79,7 @@ fn prints(meaning: &Connection) -> Vec<(Voiceprint, Option<i64>)> {
             .or_else(|| {
                 correction.and_then(|c| origin_clip.get(&format!("Correction({c})")).copied())
             });
-        out.push((Voiceprint { person, vector }, clip));
+        out.push((Voiceprint::new(person, &vector), clip));
     }
     out
 }
@@ -155,7 +155,7 @@ fn main() {
         let named = l.name.as_str().to_owned();
         scored.push(Scored {
             voice: (clip.id.stored(), cluster.to_owned()),
-            known: others.iter().any(|p| p.person == named),
+            known: others.iter().any(|p| p.person() == named),
             upload: kinds.get(clip.source.as_str()).map(String::as_str) == Some("upload"),
             named,
             guessed: guess.person,

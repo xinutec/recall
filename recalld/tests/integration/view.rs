@@ -144,6 +144,23 @@ fn every_clip_is_rendered_once_and_again_only_when_its_inputs_move() {
     assert_eq!(f.lines(), lines, "the same lines, the same ids");
 }
 
+/// Reading every stored result again at every start took the server's one disk
+/// for a quarter of an hour, just when everything else on it was starting.
+#[test]
+fn a_restart_renders_nothing_again_and_a_new_build_everything() {
+    let f = fleet();
+    let start = |build: &str| {
+        let done =
+            view::refresh_at_start(&f.meaning, &f.ingest, f.dir.path(), build).expect("refresh");
+        (done.all, done.rendered)
+    };
+
+    assert_eq!(start("this build"), (true, 1));
+    assert_eq!(start("this build"), (false, 0), "started again");
+    assert_eq!(start("the next build"), (true, 1), "its rules may differ");
+    assert_eq!(start("the next build"), (false, 0));
+}
+
 #[test]
 fn a_persons_words_show_and_the_untouched_line_keeps_its_id() {
     let f = fleet();
@@ -635,4 +652,39 @@ fn a_segments_own_print_lands_and_names_its_line() {
         guesses(&f),
         [Some("Alex".to_owned()), Some("Sam".to_owned())]
     );
+}
+
+/// Each voice a person names makes a print, and each print is a reason to
+/// render every clip they have: the archive waits until they are done.
+#[test]
+fn the_archive_waits_while_voices_are_being_named() {
+    let f = fleet();
+    f.refresh(false);
+    let named = |id: i64, ago: chrono::Duration| {
+        let learnt = audiocore::instant::python_isoformat_utc(chrono::Utc::now() - ago);
+        f.meaning
+            .execute_batch(&format!(
+                "INSERT INTO speakers (id, name) VALUES ({id}, 'Voice {id}');
+                 INSERT INTO speaker_embeddings (speaker_id, vector, created_utc)
+                     VALUES ({id}, '[1.0,0.0,0.0]', '{learnt}');"
+            ))
+            .expect("a print");
+    };
+    let seen = |done: Refreshed| (done.rendered, done.waiting, done.unchanged);
+
+    named(1, view::NAMING_OVER * 2);
+    assert_eq!(seen(f.refresh(false)), (1, 0, 0), "nobody is naming voices");
+
+    named(2, chrono::Duration::minutes(5));
+    assert_eq!(seen(f.refresh(false)), (0, 1, 0), "only the prints moved");
+
+    // What a person does to the clip itself never waits, and brings the clip
+    // up to date with the prints too.
+    let act = Act::NoSpeech {
+        clip: f.clip().id,
+        span: Span::new(f.at(0.5), f.at(3.5)).expect("ordered"),
+    };
+    recalld::edit_log::append(&f.meaning, f.at(100.0), &act, None).expect("append");
+    assert_eq!(seen(f.refresh(false)), (1, 0, 0));
+    assert_eq!(seen(f.refresh(false)), (0, 0, 1));
 }

@@ -14,7 +14,7 @@ use audiocore::record_health::{
 };
 use chrono::{DateTime, Duration, Utc};
 use rusqlite::Connection;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::path::Path;
 
 crate::statements! {
@@ -47,7 +47,6 @@ crate::statements! {
          JOIN segment_speech p ON p.filename = s.filename
          WHERE s.start_utc >= ?1 AND p.speech_seconds > 0.0
          ORDER BY s.start_utc, s.filename";
-    OWNERS: Meaning = "SELECT id, owner FROM sources";
     OPEN_JOBS: Ingest =
         "SELECT kind, count(*), min(created_utc) FROM jobs
          WHERE done_utc IS NULL GROUP BY kind ORDER BY kind";
@@ -157,10 +156,7 @@ pub fn untranscribed(
     ingest: &Connection,
     since: DateTime<Utc>,
 ) -> rusqlite::Result<Vec<Untranscribed>> {
-    let owners: HashMap<String, Option<String>> = OWNERS
-        .prepare(meaning)?
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?;
+    let owners = crate::owners::by_source(meaning)?;
     let mut transcribed: BTreeSet<(Option<&str>, DateTime<Utc>)> = BTreeSet::new();
     let mut waiting = Vec::new();
     let mut stmt = HEARD.prepare(ingest)?;

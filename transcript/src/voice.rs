@@ -9,10 +9,33 @@
 /// pins it.
 pub const SOFTMAX_TEMPERATURE: f64 = 0.1;
 
+/// One enrolled print of a person's voice: its direction, which is all a cosine
+/// reads, worked out once and not at every voice it is compared with.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Voiceprint {
-    pub person: String,
-    pub vector: Vec<f64>,
+    person: String,
+    unit: Vec<f64>,
+}
+
+impl Voiceprint {
+    /// `vector` as the model gave it, of any length.
+    #[must_use]
+    pub fn new(person: impl Into<String>, vector: &[f64]) -> Self {
+        Self {
+            person: person.into(),
+            unit: normalise(vector),
+        }
+    }
+
+    #[must_use]
+    pub fn person(&self) -> &str {
+        &self.person
+    }
+
+    #[must_use]
+    pub fn unit(&self) -> &[f64] {
+        &self.unit
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -51,10 +74,10 @@ pub fn match_one(embedding: &[f64], voiceprints: &[Voiceprint]) -> Option<Guess>
     let mut people: Vec<&str> = Vec::new();
     let mut best: Vec<f64> = Vec::new();
     for print in voiceprints {
-        if print.vector.len() != embedding.len() {
+        if print.unit.len() != embedding.len() {
             continue;
         }
-        let sim = cosine(&e, &normalise(&print.vector));
+        let sim = cosine(&e, &print.unit);
         if let Some(i) = people.iter().position(|p| *p == print.person) {
             best[i] = best[i].max(sim);
         } else {

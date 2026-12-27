@@ -22,6 +22,7 @@ use audiocore::instant::Stamp;
 /// queue carries no model, so this copy must match; a test reads `asr.py`.
 pub const SHIM_MODEL: &str = "mlx-community/whisper-large-v3-turbo";
 use audiocore::job::Kind;
+use chrono::{DateTime, Utc};
 use rusqlite::Connection;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
@@ -59,6 +60,9 @@ crate::statements! {
     SOURCE_EDITS: Meaning =
         "SELECT source_id, max(id) FROM edits WHERE source_id IS NOT NULL GROUP BY source_id";
     STORED_INPUTS: Meaning = "SELECT clip_id, inputs FROM rendered_clips";
+    PRINTS: Meaning =
+        "SELECT s.owner, s.name, e.id, e.created_utc FROM speakers s
+         JOIN speaker_embeddings e ON e.speaker_id = s.id ORDER BY e.id";
     OLD_ROWS: Meaning =
         "SELECT ", line_columns!(), " FROM rendered_lines WHERE clip_id = ?1 ORDER BY id";
     DROP_CLIP: Meaning = "DELETE FROM rendered_lines WHERE clip_id = ?1";
@@ -119,17 +123,34 @@ impl From<LogError> for ViewError {
 /// What a refresh did.
 #[derive(Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Refreshed {
+    /// Whether it rendered every clip, or only those whose inputs moved.
+    pub all: bool,
     /// Clips rendered and compared with their stored lines.
     pub rendered: usize,
     /// Of those, the clips whose lines changed and were written.
     pub written: usize,
     pub unchanged: usize,
+    /// Clips with nothing new but their owner's prints, left as they are until
+    /// nobody has named a voice for [`NAMING_OVER`].
+    pub waiting: usize,
     /// Clips whose stored result does not read, with why; their old lines stay.
     pub unreadable: Vec<(i64, String)>,
     /// Clips whose rows would not write, with why: their old lines stay, and
     /// the next pass tries them again.
     pub failed: Vec<(i64, String)>,
     pub live_shown: usize,
+}
+
+/// How long after the newest print the rest of the archive is guessed again. A
+/// person naming voices makes one every few minutes, and each is a reason to
+/// render every clip they have, which takes minutes of the disk they are using.
+pub const NAMING_OVER: chrono::Duration = chrono::Duration::hours(1);
+
+/// A clip's stored inputs but for its owner's prints, which come last.
+fn besides_prints(inputs: &str) -> &str {
+    inputs
+        .rsplit_once(" prints=")
+        .map_or(inputs, |(rest, _)| rest)
 }
 
 /// One recording a person can see lines from.
@@ -151,23 +172,37 @@ pub fn refresh(
     all: bool,
 ) -> Result<Refreshed, ViewError> {
     let shown = shown(meaning, ingest, root)?;
-    let roster = crate::identify::Roster::read(meaning)?;
     let recovered = edit_log::recovered(meaning)?;
-    let versions = Versions::read(meaning, ingest, &roster)?;
+    let versions = Versions::read(meaning, ingest)?;
+    let naming = versions
+        .newest_print
+        .is_some_and(|learnt| Utc::now() - learnt < NAMING_OVER);
     let stored: HashMap<i64, String> = STORED_INPUTS
         .prepare(meaning)?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
-    let mut done = Refreshed::default();
+    let mut done = Refreshed {
+        all,
+        ..Refreshed::default()
+    };
     let mut due = Vec::new();
     for s in &shown {
         let inputs = versions.of(&s.clip);
-        if !all && stored.get(&s.clip.id.stored()) == Some(&inputs) {
+        let known = stored.get(&s.clip.id.stored()).filter(|_| !all);
+        if known == Some(&inputs) {
             done.unchanged += 1;
+        } else if naming && known.is_some_and(|k| besides_prints(k) == besides_prints(&inputs)) {
+            done.waiting += 1;
         } else {
             due.push((s, inputs));
         }
     }
+    // Every print, ten megabytes of them: only for clips that will use them.
+    let roster = if due.is_empty() {
+        crate::identify::Roster::default()
+    } else {
+        crate::identify::Roster::read(meaning)?
+    };
     for batch in due.chunks(BATCH) {
         // Read and render before taking the write lock: a cold result is slow.
         let mut ready = Vec::new();
@@ -216,6 +251,42 @@ pub fn refresh(
     Ok(done)
 }
 
+/// The `settings` key naming the build that last rendered every clip.
+const RENDERED_BY: &str = "view_rendered_by";
+
+/// A process's first [`refresh`]: every clip if `build` ([`this_build`]) has not
+/// rendered them all before, since render's rules may differ from the last
+/// build's; else only what moved. A restart that read every stored result again
+/// kept the disk busy for a quarter of an hour.
+///
+/// # Errors
+/// As [`refresh`].
+pub fn refresh_at_start(
+    meaning: &Connection,
+    ingest: &Connection,
+    root: &Path,
+    build: &str,
+) -> Result<Refreshed, ViewError> {
+    let rendered_by = crate::settings::get(meaning, RENDERED_BY)?;
+    let all = rendered_by.as_deref() != Some(build);
+    let done = refresh(meaning, ingest, root, all)?;
+    // A clip that would not write is still as the last build left it.
+    if all && done.failed.is_empty() {
+        crate::settings::set(meaning, RENDERED_BY, build)?;
+    }
+    Ok(done)
+}
+
+/// The running program, by its own bytes: the same after a restart, another
+/// after a deploy that changed it.
+///
+/// # Errors
+/// If the program's file cannot be read.
+pub fn this_build() -> std::io::Result<String> {
+    let program = std::fs::read(std::env::current_exe()?)?;
+    Ok(crate::ingest::sha256_hex(&program))
+}
+
 /// Render these clips now: a person's act shows in the reply that made it.
 ///
 /// # Errors
@@ -228,7 +299,7 @@ pub fn render_clips(
 ) -> Result<(), ViewError> {
     let roster = crate::identify::Roster::read(meaning)?;
     let recovered = edit_log::recovered(meaning)?;
-    let versions = Versions::read(meaning, ingest, &roster)?;
+    let versions = Versions::read(meaning, ingest)?;
     for s in shown(meaning, ingest, root)?
         .iter()
         .filter(|s| clips.contains(&s.clip.id))
@@ -281,17 +352,17 @@ struct Versions {
     speech: HashMap<String, String>,
     clip_edits: HashMap<i64, i64>,
     source_edits: HashMap<String, i64>,
-    /// A fingerprint of each source's owner's prints: a new print re-renders
-    /// that person's clips only.
-    prints: HashMap<String, u64>,
+    owners: HashMap<String, Option<String>>,
+    /// Each owner's prints as one number, which a print more or fewer or another
+    /// name changes: a new print re-renders that person's clips only. From the
+    /// rows' ids and dates, since a row is written once: the vectors are 10 kB
+    /// each and were hashed for every source, every pass.
+    prints: HashMap<Option<String>, u64>,
+    newest_print: Option<DateTime<Utc>>,
 }
 
 impl Versions {
-    fn read(
-        meaning: &Connection,
-        ingest: &Connection,
-        roster: &crate::identify::Roster,
-    ) -> rusqlite::Result<Self> {
+    fn read(meaning: &Connection, ingest: &Connection) -> rusqlite::Result<Self> {
         let mut transcribed = HashMap::new();
         let mut diarized = HashMap::new();
         let mut embedded = HashMap::new();
@@ -330,19 +401,19 @@ impl Versions {
             .prepare(meaning)?
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<rusqlite::Result<_>>()?;
-        let fingerprint = |prints: &[Voiceprint]| {
-            let mut hasher = std::collections::hash_map::DefaultHasher::new();
-            for print in prints {
-                print.person.hash(&mut hasher);
-                for v in &print.vector {
-                    v.to_bits().hash(&mut hasher);
-                }
-            }
-            hasher.finish()
-        };
-        let prints = roster
-            .sources()
-            .map(|source| (source.to_owned(), fingerprint(roster.for_source(source))))
+        let mut prints: HashMap<Option<String>, std::hash::DefaultHasher> = HashMap::new();
+        let mut newest_print = None;
+        let mut stmt = PRINTS.prepare(meaning)?;
+        let mut rows = stmt.query([])?;
+        while let Some(r) = rows.next()? {
+            let learnt: audiocore::instant::Stamp = r.get(3)?;
+            newest_print = newest_print.max(Some(learnt.utc()));
+            let print: (String, i64, String) = (r.get(1)?, r.get(2)?, learnt.to_string());
+            print.hash(prints.entry(r.get(0)?).or_default());
+        }
+        let prints = prints
+            .into_iter()
+            .map(|(owner, hasher)| (owner, hasher.finish()))
             .collect();
         Ok(Self {
             transcribed,
@@ -351,7 +422,9 @@ impl Versions {
             speech,
             clip_edits,
             source_edits,
+            owners: crate::owners::by_source(meaning)?,
             prints,
+            newest_print,
         })
     }
 
@@ -375,8 +448,12 @@ impl Versions {
                 .get(clip.source.as_str())
                 .copied()
                 .unwrap_or(0),
-            // Every clip's source has a row; 0 only stands in for none.
-            self.prints.get(clip.source.as_str()).copied().unwrap_or(0),
+            // 0: an owner with no prints yet.
+            self.owners
+                .get(clip.source.as_str())
+                .and_then(|owner| self.prints.get(owner))
+                .copied()
+                .unwrap_or(0),
         )
     }
 }

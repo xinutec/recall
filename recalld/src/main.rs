@@ -436,26 +436,39 @@ fn spawn_background_passes(root: &std::path::Path) {
     spawn_enroller(root.clone());
 }
 
-/// Keep the rendered view current: every clip once at start (render's rules
-/// may have changed with this binary), then each clip whose inputs moved.
+/// Keep the rendered view current: every clip once when this build is new
+/// (render's rules may have changed with it), then each clip whose inputs moved.
 fn spawn_view(root: PathBuf) {
     const EVERY: std::time::Duration = std::time::Duration::from_secs(30);
     PASSES.register("view", EVERY, chrono::Utc::now());
     tokio::spawn(async move {
-        let mut all = true;
+        let build = recalld::view::this_build().unwrap_or_else(|err| {
+            tracing::warn!(%err, "view: cannot tell this build from another; every clip is rendered");
+            chrono::Utc::now().to_rfc3339()
+        });
+        let mut first = Some(build);
         loop {
             let pass_root = root.clone();
+            let build = first.clone();
             let job = move || -> Result<_, recalld::view::ViewError> {
                 let meaning = recalld::work::open_write(&pass_root)?;
                 let ingest = recalld::store::open(&pass_root)?;
                 ingest.busy_timeout(std::time::Duration::from_mins(2))?;
-                recalld::view::refresh(&meaning, &ingest, &pass_root, all)
+                match build {
+                    Some(build) => {
+                        recalld::view::refresh_at_start(&meaning, &ingest, &pass_root, &build)
+                    }
+                    None => recalld::view::refresh(&meaning, &ingest, &pass_root, false),
+                }
             };
             if let Some(done) = PASSES.run("view", job, view_problem).await {
-                if all || done.written > 0 || !done.unreadable.is_empty() || !done.failed.is_empty()
+                if first.is_some()
+                    || done.written > 0
+                    || !done.unreadable.is_empty()
+                    || !done.failed.is_empty()
                 {
                     tracing::info!(
-                        all,
+                        all = done.all,
                         rendered = done.rendered,
                         written = done.written,
                         unreadable = done.unreadable.len(),
@@ -464,7 +477,7 @@ fn spawn_view(root: PathBuf) {
                         "view: refreshed"
                     );
                 }
-                all = false;
+                first = None;
             }
             tokio::time::sleep(EVERY).await;
         }

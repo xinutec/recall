@@ -85,7 +85,7 @@ fn prints(meaning: &Connection) -> Vec<(Voiceprint, Option<i64>)> {
             .or_else(|| {
                 correction.and_then(|c| origin_clip.get(&format!("Correction({c})")).copied())
             });
-        out.push((Voiceprint { person, vector }, clip));
+        out.push((Voiceprint::new(person, &vector), clip));
     }
     out
 }
@@ -151,7 +151,7 @@ fn main() {
     std::fs::create_dir_all(&cli.out).expect("out");
     let printed: Vec<serde_json::Value> = all
         .iter()
-        .map(|(p, c)| serde_json::json!({"person": p.person, "clip": c, "vector": p.vector}))
+        .map(|(p, c)| serde_json::json!({"person": p.person(), "clip": c, "vector": p.unit()}))
         .collect();
     std::fs::write(
         cli.out.join("prints.json"),
