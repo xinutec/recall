@@ -15,12 +15,15 @@ use chrono::Utc;
 use clap::Parser;
 use runner::client::{self, Client};
 use runner::pulse::stamp_pulse;
-use runner::shim::{self, Shim};
+use runner::shim::{self, Model, Shim};
 use std::path::Path;
 use std::time::Duration;
 
 const IDLE: Duration = Duration::from_secs(20);
 const BACKOFF: Duration = Duration::from_mins(1);
+/// How long an idle shim is kept: past a pause in a conversation, not for the
+/// rest of the day.
+const KEEP_MODEL: Duration = Duration::from_mins(10);
 /// How long a `--once` runner waits for its last beat before exiting.
 const PULSE_SETTLE: Duration = Duration::from_secs(2);
 
@@ -163,7 +166,7 @@ fn stored(result: &Stored<serde_json::Value>) -> Result<String, Failed> {
 
 /// Do one job; `Ok(false)` when the queue was empty. An empty queue still
 /// stamps the pulse (`rows == 0`), so the doctor can tell idle from gone.
-fn one(queue: &Queue, shim: &mut Shim) -> Result<bool, Failed> {
+fn one(queue: &Queue, model: &mut Model) -> Result<bool, Failed> {
     let Queue {
         name: queue,
         client,
@@ -197,6 +200,7 @@ fn one(queue: &Queue, shim: &mut Shim) -> Result<bool, Failed> {
     client
         .fetch_blob(&source, &filename, &clip)
         .map_err(Failed::Server)?;
+    let shim = model.ready().map_err(Failed::Shim)?;
     // Exhaustive: a new kind does not compile until it is given work here.
     let outcome = runner::renew::while_renewing(client, id, runner::renew::EVERY, || match kind {
         Kind::TranscribeSegment => shim
@@ -249,8 +253,9 @@ fn one(queue: &Queue, shim: &mut Shim) -> Result<bool, Failed> {
 }
 
 /// The shim, the name it gives, and the kinds that name can do; or exit.
-fn start_shim(config: &Config) -> (Shim, String, &'static [Kind]) {
-    let mut shim = match Shim::spawn(&config.program, &config.args) {
+fn start_shim(config: &Config) -> (Model, String, &'static [Kind]) {
+    let mut model = Model::new(&config.program, &config.args, KEEP_MODEL);
+    let shim = match model.ready() {
         Ok(shim) => shim,
         Err(err) => {
             tracing::error!(%err, "cannot start the shim");
@@ -268,7 +273,7 @@ fn start_shim(config: &Config) -> (Shim, String, &'static [Kind]) {
         tracing::error!(shim = %name, "unknown shim; refusing to guess what it can do");
         std::process::exit(1);
     };
-    (shim, name, kinds)
+    (model, name, kinds)
 }
 
 /// Messages' client, or exit: only a transcribing shim can serve its queue.
@@ -299,7 +304,7 @@ fn main() {
         tracing::error!(%err, "cannot make a scratch directory");
         std::process::exit(1);
     }
-    let (mut shim, name, kinds) = start_shim(&config);
+    let (mut model, name, kinds) = start_shim(&config);
     let recall = Queue {
         name: "recall",
         client: &client,
@@ -323,11 +328,11 @@ fn main() {
     });
     tracing::info!(url = %config.base, shim = %name, kinds = ?kinds, "runner: polling");
     loop {
-        let mut outcome = one(&recall, &mut shim);
+        let mut outcome = one(&recall, &mut model);
         // Messages only when the household's queue is empty. Its server being
         // down costs a log line, never recall's backoff or the shim.
         if let (Ok(false), Some(queue)) = (&outcome, &messages) {
-            outcome = match one(queue, &mut shim) {
+            outcome = match one(queue, &mut model) {
                 Err(Failed::Server(err)) => {
                     tracing::warn!(%err, "messages' queue failed; skipped this round");
                     Ok(false)
@@ -348,6 +353,7 @@ fn main() {
                     let _landed = runner::pulse::settle(PULSE_SETTLE);
                     return;
                 }
+                model.rest();
                 std::thread::sleep(IDLE);
             }
             Err(err) => {
@@ -355,11 +361,12 @@ fn main() {
                 if config.once {
                     std::process::exit(1);
                 }
-                std::thread::sleep(BACKOFF);
-                // The shim may be dead: replace it.
-                if let Ok(fresh) = Shim::spawn(&config.program, &config.args) {
-                    shim = fresh;
+                // It may be dead: the next job starts another. A server in
+                // trouble is no reason to load the weights again.
+                if matches!(err, Failed::Shim(_)) {
+                    model.discard();
                 }
+                std::thread::sleep(BACKOFF);
             }
         }
     }

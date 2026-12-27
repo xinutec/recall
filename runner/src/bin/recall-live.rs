@@ -8,7 +8,7 @@ use chrono::Utc;
 use clap::Parser;
 use runner::client::Client;
 use runner::live::{self, Cutter, LIVE_MODEL, Tap, Utterance, spoken};
-use runner::shim::{self, Shim};
+use runner::shim::{self, Model};
 use std::time::{Duration, Instant};
 
 /// Pause before reopening the tap. Short: the tap ends whenever capture
@@ -65,16 +65,22 @@ fn parse_args() -> Config {
     }
 }
 
+/// How long the model is kept once nobody speaks: recording is off most of the
+/// day. The first words after that wait for it to load.
+const KEEP_MODEL: Duration = Duration::from_mins(10);
+/// How often a silent feed looks at whether to let the model go.
+const QUIET: Duration = Duration::from_mins(1);
+
 /// Transcribe one utterance and push what it said.
 fn handle(
-    shim: &mut Shim,
+    model: &mut Model,
     client: &Client,
     prompt: Option<&str>,
     utterance: &Utterance,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let clip = tempfile::Builder::new().suffix(".wav").tempfile()?;
     audiocore::wav::write_mono16(clip.path(), audiocore::vad::RATE, &utterance.samples)?;
-    let result = shim.transcribe(clip.path(), None, prompt)?.reply;
+    let result = model.ready()?.transcribe(clip.path(), None, prompt)?.reply;
     let Some((text, language)) = spoken(&result) else {
         return Ok(());
     };
@@ -105,7 +111,8 @@ fn main() {
     let program = config.program.clone();
     let args = config.args.clone();
     let worker = std::thread::spawn(move || {
-        let mut shim = match Shim::spawn(&program, &args) {
+        let mut model = Model::new(&program, &args, KEEP_MODEL);
+        let shim = match model.ready() {
             Ok(shim) => shim,
             Err(err) => {
                 tracing::error!(%err, "cannot start the shim; the instant feed is off");
@@ -130,24 +137,24 @@ fn main() {
             None
         });
         let mut refreshed = Instant::now();
-        live::drain(&utterances, |utterance| {
+        live::drain(&utterances, QUIET, |utterance| {
+            let Some(utterance) = utterance else {
+                model.rest();
+                return;
+            };
             if refreshed.elapsed() >= PROMPT_EVERY {
                 refreshed = Instant::now();
                 if let Ok(fresh) = client.prompt(&config.source) {
                     prompt = fresh;
                 }
             }
-            if let Err(err) = handle(&mut shim, &client, prompt.as_deref(), &utterance) {
+            if let Err(err) = handle(&mut model, &client, prompt.as_deref(), &utterance) {
                 tracing::warn!(%err, at = %utterance.start, "live utterance failed; continuing");
-                // A refusal is the clip's fault; anything else may mean the
-                // shim is dead.
-                if !matches!(
-                    err.downcast_ref::<shim::Error>(),
-                    Some(shim::Error::Refused(_))
-                ) && let Ok(fresh) = Shim::spawn(&program, &args)
-                {
-                    tracing::warn!("restarted the shim");
-                    shim = fresh;
+                // A refusal is the clip's fault, a failed push the server's;
+                // anything else from the shim may mean it is dead.
+                match err.downcast_ref::<shim::Error>() {
+                    None | Some(shim::Error::Refused(_)) => {}
+                    Some(_) => model.discard(),
                 }
             }
         });

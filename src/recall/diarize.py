@@ -123,6 +123,10 @@ def pyannote_diarize(
     samples = decode_pcm_f32(audio, sample_rate=rate).copy()
     waveform = torch.from_numpy(samples).unsqueeze(0)
     result = pipeline({"waveform": waveform, "sample_rate": rate})  # type: ignore[operator]  # pyannote is untyped
+    # torch keeps GPU buffers of every size a clip ever needed: 2 GB grew to 10
+    # over six clips.
+    if torch.backends.mps.is_available():
+        torch.mps.empty_cache()
     # pyannote 4.x returns a DiarizeOutput, whose exclusive (non-overlapping)
     # diarization is used; older versions return the Annotation itself.
     annotation: Any = getattr(result, "exclusive_speaker_diarization", result)

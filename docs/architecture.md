@@ -291,10 +291,11 @@ uploads, so it was not taken.
 
 `runner` is the Mac's whole orchestration: lease a job, fetch the blob, drive a
 shim over stdio, push the result, ack. It holds no state. Two agents run it,
-one per shim, because each shim holds one model's weights. A shim is a
-long-lived Python process speaking line-delimited JSON on stdio, holding
-weights, taking one job at a time, doing no I/O beyond its stdio and the audio
-path it is handed. `asr` wraps mlx-whisper (large-v3-turbo, word timings);
+one per shim, because each shim holds one model's weights. A shim is a Python
+process speaking line-delimited JSON on stdio, holding weights, taking one job
+at a time, doing no I/O beyond its stdio and the audio path it is handed. It is
+kept from one job to the next and let go after ten idle minutes
+(`runner::shim::Model`): a loaded model holds two gigabytes. `asr` wraps mlx-whisper (large-v3-turbo, word timings);
 `voices` wraps pyannote (diarization and embeddings). A transcription is biased
 toward the clip's owner's names and glossary, which its job carries, so a new
 term applies from the next clip.

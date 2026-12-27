@@ -42,22 +42,17 @@ pub use audiocore::vad::UNKNOWN_SECONDS;
 /// written.
 ///
 /// # Errors
-/// Only for database failures. An undecodable blob is stored as
-/// `UNKNOWN_SECONDS`, so it is not revisited.
+/// If the database refuses, or the detector will not load: a fault of the
+/// deployment, not a silent room, so nothing is written. An undecodable blob is
+/// stored as `UNKNOWN_SECONDS`, so it is not revisited.
 pub fn scan_once(root: &Path, batch: usize) -> rusqlite::Result<usize> {
     let conn = store::open(root)?;
     let pending = unmeasured(&conn, batch)?;
     if pending.is_empty() {
         return Ok(0);
     }
-    let mut detector = match Detector::load() {
-        Ok(detector) => detector,
-        Err(err) => {
-            // A deployment fault, not a silent room: write nothing.
-            tracing::error!(%err, "speech detector unavailable; leaving segments unmeasured");
-            return Ok(0);
-        }
-    };
+    let mut detector =
+        Detector::load().map_err(|err| rusqlite::Error::ToSqlConversionFailure(err.into()))?;
     let mut written = 0;
     for (filename, source) in pending {
         let found = detector.speech_regions(&root.join("ingest").join(&source).join(&filename));

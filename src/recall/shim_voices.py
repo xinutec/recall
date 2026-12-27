@@ -2,8 +2,8 @@
 protocol. Run as `python -m recall.shim_voices`.
 
 Only the model calls are here. What is done with the turns is in
-`recalld::diarized`, and matching vectors to enrolled voices in
-`recalld::identify`.
+`transcript::render`, and matching vectors to enrolled voices in
+`transcript::voice`.
 """
 
 from __future__ import annotations

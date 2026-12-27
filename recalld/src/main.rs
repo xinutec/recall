@@ -127,8 +127,6 @@ enum Task {
     },
 }
 
-/// Open both planes as the server does, run `report` over them, and print what
-/// it returns as JSON.
 /// The browsing plane's gate, mounted only with SSO configured: unconfigured
 /// means absent, not open. Refused while more than one person can sign in and
 /// something belongs to nobody (`recalld::owners::ready_for`).
@@ -154,6 +152,8 @@ fn sso_gate(
     }))
 }
 
+/// Open both planes as the server does, run `report` over them, and print what
+/// it returns as JSON.
 fn report<T: serde::Serialize, E: std::fmt::Display>(
     root: &std::path::Path,
     report: impl FnOnce(&mut rusqlite::Connection, &mut rusqlite::Connection) -> Result<T, E>,

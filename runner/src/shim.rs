@@ -6,6 +6,7 @@ use serde::de::DeserializeOwned;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::time::{Duration, Instant};
 
 #[derive(Debug)]
 pub enum Error {
@@ -70,7 +71,7 @@ pub fn command(words: &[String]) -> (String, Vec<String>) {
     }
 }
 
-/// A running shim (`recall.shim`), held for the life of the runner because
+/// A running shim (`recall.shim`), kept from one job to the next because
 /// loading a model costs seconds.
 pub struct Shim {
     child: Child,
@@ -230,6 +231,56 @@ impl Shim {
             initial_prompt: initial_prompt.map(str::to_owned),
         };
         self.ask(asr::OP, &request)
+    }
+}
+
+/// A shim that runs only while there is work: a loaded model holds gigabytes,
+/// and recording is off most of the day.
+pub struct Model {
+    program: String,
+    args: Vec<String>,
+    /// How long after its last work it is let go.
+    keep: Duration,
+    running: Option<Shim>,
+    last: Instant,
+}
+
+impl Model {
+    /// `program args…`, let go once it has been idle for `keep`.
+    #[must_use]
+    pub fn new(program: &str, args: &[String], keep: Duration) -> Self {
+        Self {
+            program: program.to_owned(),
+            args: args.to_vec(),
+            keep,
+            running: None,
+            last: Instant::now(),
+        }
+    }
+
+    /// The shim, started if it is not running.
+    ///
+    /// # Errors
+    /// If the process cannot be started.
+    pub fn ready(&mut self) -> Result<&mut Shim, Error> {
+        self.last = Instant::now();
+        match &mut self.running {
+            Some(_) => {}
+            none => *none = Some(Shim::spawn(&self.program, &self.args)?),
+        }
+        self.running.as_mut().ok_or(Error::Closed)
+    }
+
+    /// There is no work: end the shim if there has been none for long enough.
+    pub fn rest(&mut self) {
+        if self.last.elapsed() >= self.keep && self.running.take().is_some() {
+            tracing::info!("the model is let go until there is work");
+        }
+    }
+
+    /// End the shim, which may be broken; the next work starts another.
+    pub fn discard(&mut self) {
+        self.running = None;
     }
 }
 

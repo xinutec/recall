@@ -161,6 +161,12 @@ def unfreeze_sampling() -> None:
     decoding.categorical = categorical
 
 
+#: How much freed GPU memory MLX may keep for reuse. It has no limit of its
+#: own and keeps buffers of every size a clip ever needed: 9 GB after days.
+#: Whisper decodes as fast with this much.
+CACHE_LIMIT_BYTES = 256 * 1024 * 1024
+
+
 def mlx_transcribe(
     audio: Path,
     *,
@@ -175,8 +181,10 @@ def mlx_transcribe(
     word timings. `initial_prompt` is the vocabulary
     (`recalld::labels::initial_prompt`), which gets names spelled right.
     """
+    import mlx.core as mx  # noqa: PLC0415 - lazy, as mlx_whisper
     import mlx_whisper  # noqa: PLC0415 - lazy: mlx-whisper is an optional heavy dep
 
+    mx.set_cache_limit(CACHE_LIMIT_BYTES)
     unfreeze_sampling()
 
     # Against hallucination: no conditioning on the previous window, so a loop

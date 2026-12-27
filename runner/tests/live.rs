@@ -14,6 +14,7 @@ use audiocore::vad::{RATE, WINDOW, window_seconds};
 use chrono::{DateTime, TimeDelta, Utc};
 use runner::live::{Cutter, Utterance, channel, offer, spoken, tap_argv};
 use std::path::Path;
+use std::time::Duration;
 
 const FIXTURE: &str = "../tests/fixtures/speech/public-domain-en.flac";
 
@@ -188,7 +189,7 @@ fn batches(utterances: Vec<Utterance>) -> Vec<Utterance> {
     }
     drop(to);
     let mut out = Vec::new();
-    runner::live::drain(&from, |batch| out.push(batch));
+    runner::live::drain(&from, Duration::from_mins(1), |batch| out.extend(batch));
     out
 }
 

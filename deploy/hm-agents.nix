@@ -259,8 +259,8 @@ in
   # with the `asr` shim, pushes the result. Stateless, so killing it costs an
   # expiring lease.
   #
-  # KeepAlive, not a StartInterval timer: the shim holds the Whisper weights for
-  # its whole life, and a periodic agent would reload them for every job.
+  # KeepAlive, not a StartInterval timer: the shim holds the Whisper weights
+  # from one job to the next, and a periodic agent would reload them for each.
   #
   # Nice and LowPriorityIO: transcription must never compete with the recorder.
   #
@@ -320,9 +320,8 @@ in
   # No `--pulse`: a second process stamping the archive heartbeat would make a
   # stalled transcriber look healthy.
   #
-  # It writes no lines. Results go back to the queue, and `recalld::diarized` owns
-  # the write: it replaces a transcript, so the guards against emptying one live
-  # beside the database.
+  # It writes no lines: results go back to the queue, and `recalld::view` renders
+  # the lines from them.
   launchd.agents."org.xinutec.recall-voices" = daemon {
     label = "org.xinutec.recall-voices";
     name = "voices";

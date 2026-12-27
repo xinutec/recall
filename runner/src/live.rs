@@ -12,7 +12,8 @@ use audiocore::vad::{self, Splitter, Stream, WINDOW, Windows};
 use chrono::{DateTime, TimeDelta, Utc};
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, sync_channel};
+use std::time::Duration;
 
 /// Where `audiod`'s segmenter publishes the tap (`segmenter::FANOUT_URL`).
 /// Overridable (`--tap`) so tests stay off the running agent's socket.
@@ -280,12 +281,25 @@ impl Drop for Tap {
 /// closes.
 ///
 /// `emit` handles its own failures: if one ended this loop, the reader would
-/// keep reading with nothing transcribed and every health check green.
-pub fn drain(utterances: &Receiver<Utterance>, mut emit: impl FnMut(Utterance)) {
+/// keep reading with nothing transcribed and every health check green. It is
+/// given `None` each time nobody has spoken for `quiet`.
+pub fn drain(
+    utterances: &Receiver<Utterance>,
+    quiet: Duration,
+    mut emit: impl FnMut(Option<Utterance>),
+) {
     let mut carried = None;
     loop {
-        let Some(mut batch) = carried.take().or_else(|| utterances.recv().ok()) else {
-            return;
+        let mut batch = match carried.take() {
+            Some(held) => held,
+            None => match utterances.recv_timeout(quiet) {
+                Ok(next) => next,
+                Err(RecvTimeoutError::Timeout) => {
+                    emit(None);
+                    continue;
+                }
+                Err(RecvTimeoutError::Disconnected) => return,
+            },
         };
         // Whatever is already waiting joins the call, which costs its whole
         // window anyway. Nothing is waited for.
@@ -297,7 +311,7 @@ pub fn drain(utterances: &Receiver<Utterance>, mut emit: impl FnMut(Utterance)) 
         }
         let at = batch.start;
         let seconds = batch.seconds();
-        emit(batch);
+        emit(Some(batch));
         tracing::debug!(%at, seconds, "utterance handled");
     }
 }
