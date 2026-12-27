@@ -23,3 +23,12 @@ members = [
     "runner",
     "transcript",
 ]
+
+# The array experiment's tests filter minutes of sound: optimised, or they take
+# most of every gate run.
+[profile.dev.package.array]
+opt-level = 3
+[profile.dev.package.nalgebra]
+opt-level = 3
+[profile.dev.package.rustfft]
+opt-level = 3
