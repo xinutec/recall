@@ -2,6 +2,8 @@ package org.recall.mic
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -31,6 +33,8 @@ class SegmentWriterTest {
                 "pixel5",
                 now = { instants.removeFirst() },
                 spoolBytes = SegmentNames.SEGMENT_BYTES + 100_000,
+                // A minute of FLAC takes a busy machine more than a phone's patience.
+                closeTimeoutMs = 60_000,
             )
         writer.start()
         // One full segment plus one second of the next.
@@ -75,6 +79,23 @@ class SegmentWriterTest {
         writer.offer(second, second.size)
         writer.close()
         assertEquals(1, announced)
+    }
+
+    @Test
+    fun `a writer that cannot write says so, and one that can does not`() {
+        // A file where the segments' directory should be: nothing can be created in it.
+        val base = tmp.newFolder("full")
+        File(base, "segments").writeText("in the way")
+        val second = ByteArray(96_000) { 1 }
+        val broken = SegmentWriter(base, "phone")
+        val fine = SegmentWriter(tmp.newFolder("empty"), "phone")
+        for (writer in listOf(broken, fine)) {
+            writer.start()
+            writer.offer(second, second.size)
+            writer.close()
+        }
+        assertNotNull(broken.failure)
+        assertNull(fine.failure)
     }
 
     @Test

@@ -149,32 +149,34 @@ class StreamService : Service() {
                     record = openRecord(bufSize)
                     record.startRecording()
                     MicHandover.acquired()
+                    segments = segmentWriter(deviceId) ?: throw NotSavingException("no storage")
                     MicState.setMicOk(true)
-                    segments =
-                        getExternalFilesDir(android.os.Environment.DIRECTORY_MUSIC)?.let { dir ->
-                            SegmentWriter(
-                                dir,
-                                deviceId,
-                                onFailure = { Log.w(TAG, it) },
-                                onSegmentClosed = { SegmentUpload.enqueue(this) },
-                            ).also { it.start() }
-                        }
                     val chunk = ByteArray(READ_CHUNK_BYTES)
+                    var muted = false
+                    var reads = 0
                     while (running && FilesOnly.records(window.get(), Instant.now())) {
                         val n = record.read(chunk, 0, chunk.size)
-                        if (n > 0) {
+                        if (n < 0) throw IllegalStateException("AudioRecord.read returned $n")
+                        // These files are the only copy, so the phone never says it
+                        // records while nothing is kept, or only Android's silence.
+                        if (reads++ % READS_PER_LOOK == 0 && silenced(record) != muted) {
+                            muted = !muted
+                            // A segment claims its audio is continuous from its stamp.
+                            segments?.close()
+                            segments = if (muted) null else segmentWriter(deviceId)
+                            MicState.setConnected(!muted)
+                            setNotification(if (muted) MUTED else "Recording")
+                        }
+                        segments?.failure?.let { throw NotSavingException(it) }
+                        if (n > 0 && !muted) {
                             segments?.offer(chunk, n)
                             MicState.setLevel(peakLevel(chunk, n))
-                        } else if (n < 0) {
-                            throw IllegalStateException("AudioRecord.read returned $n")
                         }
                     }
+                } catch (e: NotSavingException) {
+                    notRecording(e, "NOT recording: this phone cannot save it. Storage full?")
                 } catch (e: Exception) {
-                    if (!running) break
-                    MicState.setMicOk(micOkAfter(MicState.micOk.value, e))
-                    setNotification("Microphone unavailable — check permission / other apps")
-                    Log.w(TAG, "recording to files stopped: ${e.message}")
-                    Thread.sleep(RECONNECT_DELAY_MS)
+                    notRecording(e, "Microphone unavailable — check permission / other apps")
                 } finally {
                     MicState.setConnected(false)
                     releaseWakeLock()
@@ -190,6 +192,15 @@ class StreamService : Service() {
         } finally {
             checker.interrupt()
         }
+    }
+
+    /** Say why [fileLoop] is not recording, and wait before its next try. */
+    private fun notRecording(e: Exception, notice: String) {
+        if (!running) return
+        MicState.setMicOk(micOkAfter(MicState.micOk.value, e))
+        setNotification(notice)
+        Log.w(TAG, "recording to files stopped: ${e.message}")
+        Thread.sleep(RECONNECT_DELAY_MS)
     }
 
     /** Connect and capture until stopped, reconnecting after a delay. `host` takes the
@@ -232,15 +243,7 @@ class StreamService : Service() {
                 // So a meeting recording waits for the release.
                 MicHandover.acquired()
                 MicState.setMicOk(true)
-                segments =
-                    getExternalFilesDir(android.os.Environment.DIRECTORY_MUSIC)?.let { dir ->
-                        SegmentWriter(
-                            dir,
-                            deviceId,
-                            onFailure = { Log.w(TAG, it) },
-                            onSegmentClosed = { SegmentUpload.enqueue(this) },
-                        ).also { it.start() }
-                    }
+                segments = segmentWriter(deviceId)
                 val out: OutputStream = socket.getOutputStream()
                 // One line naming the device on the shared port, then PCM. The epoch
                 // is the capture time of the first samples, which the server stamps
@@ -406,6 +409,23 @@ class StreamService : Service() {
             .notify(NotificationIds.STREAM, buildNotification(text))
     }
 
+    /** A writer of this phone's own segments, started; null without storage. */
+    private fun segmentWriter(deviceId: String): SegmentWriter? =
+        getExternalFilesDir(android.os.Environment.DIRECTORY_MUSIC)?.let { dir ->
+            SegmentWriter(
+                dir,
+                deviceId,
+                onFailure = { Log.w(TAG, it) },
+                onSegmentClosed = { SegmentUpload.enqueue(this) },
+            ).also { it.start() }
+        }
+
+    /** Whether Android is giving [record] silence: it does while a call, or another app
+     * it puts first, has the microphone, and says so only to one who asks. */
+    private fun silenced(record: AudioRecord): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            record.activeRecordingConfiguration?.isClientSilenced == true
+
     /**
      * UNPROCESSED where supported (no automatic gain or noise suppression, which
      * harm speaker identification), else MIC.
@@ -506,6 +526,10 @@ class StreamService : Service() {
 
         // ~43 ms per read, so the level meter is lively.
         private const val READ_CHUNK_BYTES = 4096
+
+        // How often a recording to files asks whether it is being silenced: 2 s.
+        private const val READS_PER_LOOK = 48
+        private const val MUTED = "Muted: a call or another app has the microphone"
 
         // 60 s of PCM (~5.8 MB): rides out a busy host or a Wi-Fi stall.
         private const val SPOOL_BYTES = SAMPLE_RATE * BYTES_PER_SAMPLE * 60

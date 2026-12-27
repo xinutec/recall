@@ -15,6 +15,11 @@ class MicOkTest {
     }
 
     @Test
+    fun `sound that cannot be saved is no better than a dead mic`() {
+        assertFalse(micOkAfter(previous = true, failure = NotSavingException("no space left")))
+    }
+
+    @Test
     fun `a network failure does not clear an earlier mic failure`() {
         // During a pause every attempt fails on the connect; this once hid a broken
         // mic for nine hours.

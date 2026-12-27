@@ -24,11 +24,18 @@ class SegmentWriter(
     private val onFailure: (String) -> Unit = {},
     // On the writer thread, per closed segment; the service starts an upload.
     private val onSegmentClosed: () -> Unit = {},
+    // How long [close] waits for the last segment; the thread finishes it either way.
+    private val closeTimeoutMs: Long = 3_000,
 ) {
     private val spool = PcmSpool(spoolBytes)
 
     @Volatile private var running = false
     private var thread: Thread? = null
+
+    /** Why nothing offered is being saved any more; null while it is. It costs a
+     * streaming phone its copies, and a phone with no recorder host the recording. */
+    @Volatile var failure: String? = null
+        private set
 
     private var file: RandomAccessFile? = null
     private var flac: FlacFile? = null
@@ -57,7 +64,7 @@ class SegmentWriter(
     fun close() {
         if (!running) return
         running = false
-        thread?.join(JOIN_TIMEOUT_MS)
+        thread?.join(closeTimeoutMs)
         thread = null
     }
 
@@ -74,6 +81,7 @@ class SegmentWriter(
             // The spool's tail.
             write(spool.drain())
         } catch (e: Exception) {
+            failure = "${e.message}"
             onFailure("segment writer failed: ${e.message}")
         } finally {
             try {
@@ -136,6 +144,5 @@ class SegmentWriter(
         const val DEFAULT_SPOOL_BYTES =
             4 * SegmentNames.SAMPLE_RATE * SegmentNames.BYTES_PER_SAMPLE
         private const val IDLE_MS = 50L
-        private const val JOIN_TIMEOUT_MS = 3_000L
     }
 }

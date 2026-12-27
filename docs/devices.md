@@ -106,7 +106,7 @@ and the phone's FLAC copy, with a spool of its own, may still hold it.
 
 | Recorder | `micOk` from | misses |
 | --- | --- | --- |
-| Android (`MicState.micOkAfter`) | every open attempt | |
+| Android (`MicState.micOkAfter`) | every open attempt; files-only, saving too | silence from Android during a call |
 | iOS (`RecallMicApp`) | `client.start()`, once | a mic that dies after a good start |
 | audiod (geb) | the last producer start | |
 
@@ -117,7 +117,9 @@ a paused window, the ingest server closes its listener and drops active streams,
 finalising the current segment; phones are refused and show "Not recording"
 (`audiod::server::serve`). Android's mic is then closed, since it opens only
 after connecting; a files-only phone, which never connects, follows its
-owner's window itself. iOS holds its audio session (or it is killed in the
+owner's window itself. Its files are the only copy, so its notification says
+when it cannot save them, and when Android mutes it because a call or another app
+has the microphone: that silence is not kept. iOS holds its audio session (or it is killed in the
 background) and drops the PCM in memory.
 
 ## Phone calls

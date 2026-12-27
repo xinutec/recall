@@ -14,13 +14,19 @@ internal class MicUnavailableException(
     message: String,
 ) : Exception(message)
 
+/** The mic works and what it hears is not being saved: no storage, or a full one. */
+internal class NotSavingException(
+    message: String,
+) : Exception(message)
+
 /**
- * `micOk` after a failed streaming attempt. Only a mic failure changes it: other
- * failures happen before the mic opens (the socket connects first), so they say
- * nothing about it. `true` is written only where the mic opened.
+ * `micOk` after a failed attempt to record. Only a mic that will not open, or whose
+ * sound cannot be saved, changes it: other failures happen before the mic opens (the
+ * socket connects first), so they say nothing about it. `true` is written only where
+ * the mic opened.
  */
 internal fun micOkAfter(previous: Boolean, failure: Throwable): Boolean =
-    if (failure is MicUnavailableException) false else previous
+    if (failure is MicUnavailableException || failure is NotSavingException) false else previous
 
 /**
  * Streaming state, written by [StreamService] and read by the UI: one process, so
@@ -34,8 +40,9 @@ object MicState {
     val connected: StateFlow<Boolean> = _connected.asStateFlow()
 
     /**
-     * False while the mic will not open (permission revoked, held by another app).
-     * Sent in the heartbeat. Starts true: not known to be broken.
+     * False while the mic will not open (permission revoked, held by another app), or a
+     * phone recording on its own cannot save. Sent in the heartbeat. Starts true: not
+     * known to be broken.
      */
     private val _micOk = MutableStateFlow(true)
     val micOk: StateFlow<Boolean> = _micOk.asStateFlow()
