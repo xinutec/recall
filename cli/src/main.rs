@@ -113,7 +113,7 @@ enum Command {
         #[arg(long)]
         undo: bool,
         /// List the clips that lost speech to a loop, instead.
-        #[arg(long, conflicts_with_all = ["clips", "from", "undo", "apply"])]
+        #[arg(long, conflicts_with_all = ["clips", "from", "undo", "yes"])]
         candidates: bool,
         /// With `--candidates`, the least looped speech, in seconds.
         #[arg(long, default_value_t = 1.0, requires = "candidates")]
