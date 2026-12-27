@@ -11,7 +11,7 @@ import {
   untracked,
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { Observable, firstValueFrom } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
@@ -133,30 +133,43 @@ export class Timeline {
     });
   }
 
-  /** Fetch the window at `cursor`, or the latest. `keep` holds open conversations open. */
-  private async restore(cursor: string, keep = false): Promise<void> {
+  /** Counts the windows asked for: an answer to any but the last is dropped, or it would
+   * replace the window since gone to, or be added to it. */
+  private asked = 0;
+
+  private async load(
+    window: Observable<ConversationPage>,
+    show: (page: ConversationPage) => void,
+  ): Promise<void> {
+    const mine = ++this.asked;
     this.loading.set(true);
     this.failed.set(false);
-    let answered = false;
+    try {
+      const page = await firstValueFrom(window);
+      if (mine === this.asked) show(page);
+    } catch {
+      if (mine === this.asked) this.failed.set(true);
+    } finally {
+      if (mine === this.asked) this.loading.set(false);
+    }
+  }
+
+  /** Fetch the window at `cursor`, or the latest. `keep` holds open conversations open. */
+  private async restore(cursor: string, keep = false): Promise<void> {
+    const fresh = this.load(this.api.conversations(PAGE, cursor || undefined), (page) => {
+      this.stale.set(false);
+      this.show(page, cursor, keep);
+    });
     // An empty screen shows the last kept copy until the fresh one is in.
     if (!this.convos().length) {
+      const mine = this.asked;
       void lastCopy<ConversationPage>(conversationsUrl(PAGE, cursor || undefined)).then((copy) => {
-        if (answered || !copy) return;
+        if (!copy || mine !== this.asked || !this.loading()) return;
         this.show(copy, cursor, keep);
         this.stale.set(true);
       });
     }
-    try {
-      const page = await firstValueFrom(this.api.conversations(PAGE, cursor || undefined));
-      answered = true;
-      this.stale.set(false);
-      this.show(page, cursor, keep);
-    } catch {
-      answered = true;
-      this.failed.set(true);
-    } finally {
-      this.loading.set(false);
-    }
+    await fresh;
   }
 
   private show(page: ConversationPage, cursor: string, keep: boolean): void {
@@ -172,21 +185,14 @@ export class Timeline {
   /** The window from an hour before `at`, with the conversation holding it open. */
   private async openAt(at: string): Promise<void> {
     const from = new Date(new Date(at).getTime() - LEAD_MS).toISOString();
-    this.loading.set(true);
-    this.failed.set(false);
-    try {
-      const page = await firstValueFrom(this.api.conversations(PAGE, undefined, from));
+    await this.load(this.api.conversations(PAGE, undefined, from), (page) => {
       this.convos.set(page.items);
       this.hasOlder.set(true);
       this.hasNewer.set(page.hasMore);
       const its = page.items.find((c) => c.start <= at && at <= c.end);
       this.expanded.set(new Set(its ? [this.key(its)] : []));
       afterNextRender(() => this.reveal(), { injector: this.injector });
-    } catch {
-      this.failed.set(true);
-    } finally {
-      this.loading.set(false);
-    }
+    });
   }
 
   /** Scroll the marked line into view. */
@@ -202,20 +208,13 @@ export class Timeline {
   protected async loadEarlier(): Promise<void> {
     const earliest = this.convos()[0];
     if (!earliest || this.loading()) return;
-    this.loading.set(true);
-    this.failed.set(false);
-    try {
-      const page = await firstValueFrom(this.api.conversations(PAGE, earliest.start));
+    await this.load(this.api.conversations(PAGE, earliest.start), (page) => {
       this.hasOlder.set(page.hasMore);
       if (page.items.length === 0) return;
       this.convos.update((cur) => [...page.items, ...cur]);
       // The `Z` form: a `+` in the query string would come back as a space.
       this.sync(new Date(earliest.start).toISOString());
-    } catch {
-      this.failed.set(true);
-    } finally {
-      this.loading.set(false);
-    }
+    });
   }
 
   /** Append the next newer page, anchored on the newest end so the boundary
@@ -223,19 +222,12 @@ export class Timeline {
   protected async loadLater(): Promise<void> {
     const newest = this.convos().at(-1);
     if (!newest || this.loading()) return;
-    this.loading.set(true);
-    this.failed.set(false);
-    try {
-      const page = await firstValueFrom(this.api.conversations(PAGE, undefined, newest.end));
+    await this.load(this.api.conversations(PAGE, undefined, newest.end), (page) => {
       this.hasNewer.set(page.hasMore);
       if (page.items.length > 0) this.convos.update((cur) => [...cur, ...page.items]);
       const edge = this.convos().at(-1) ?? newest;
       this.sync(page.hasMore ? new Date(edge.end).toISOString() : null);
-    } catch {
-      this.failed.set(true);
-    } finally {
-      this.loading.set(false);
-    }
+    });
   }
 
   private sync(cursor: string | null): void {

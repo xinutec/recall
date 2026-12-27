@@ -51,7 +51,9 @@ describe('pickLines', () => {
   });
 
   it("offers a line only renamed, since its words are still the machine's", () => {
-    const picked = pickLines([moment(line(1, 'usb', { tier: 'corrected', speaker: { kind: 'named', name: 'Dr. 1' } }))]);
+    const picked = pickLines([
+      moment(line(1, 'usb', { tier: 'corrected', speaker: { kind: 'named', name: 'Dr. 1' } })),
+    ]);
     expect(picked.map((t) => t.id)).toEqual([1]);
   });
 
@@ -112,8 +114,24 @@ describe('Check', () => {
     await fixture.whenStable();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the component's private state, reached in a test
     const c = fixture.componentInstance as any;
-    return { c, ctrl, open };
+    return { fixture, c, ctrl, open };
   }
+
+  it('keeps the lines asked for last when the ones before them answer later', async () => {
+    const { fixture, c, ctrl } = await setup('1,2');
+    const asked = ['5', '6'].map((id) => {
+      fixture.componentRef.setInput('ids', id);
+      fixture.detectChanges();
+      return ctrl.expectOne(`/api/transcripts?ids=${id}`);
+    });
+    asked[1].flush({ items: [line(6, 'usb')] });
+    asked[0].flush({ items: [line(5, 'usb')] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(c.lines().map((t: Transcript) => t.id)).toEqual([6]);
+    expect(c.loading()).toBe(false);
+  });
 
   it('files unchanged words as checked, then moves on', async () => {
     const { c, ctrl } = await setup('1,2');

@@ -75,6 +75,12 @@ export function otherMics(moments: readonly Moment[]): Map<number, Transcript[]>
   return out;
 }
 
+/** The lines to check, and what each sounded like on the other mics. */
+interface Lines {
+  readonly lines: Transcript[];
+  readonly others: ReadonlyMap<number, Transcript[]>;
+}
+
 const DAYS = 14;
 const PAGE = 1000;
 /** Seconds played either side of a line: Whisper often ends a line early, and
@@ -179,23 +185,28 @@ export class Check {
     this.at.set(0);
     this.failed.set(false);
     if (!day && !ids) return;
+    // A day picked since makes this one's answer another day's.
+    const wanted = () => day === this.day() && ids === this.ids();
     this.loading.set(true);
     try {
-      this.lines.set(ids ? await this.byIds(ids) : await this.ofDay(day));
+      const { lines, others } = ids ? await this.byIds(ids) : await this.ofDay(day);
+      if (!wanted()) return;
+      this.others.set(others);
+      this.lines.set(lines);
     } catch {
-      this.failed.set(true);
+      if (wanted()) this.failed.set(true);
     } finally {
-      this.loading.set(false);
+      if (wanted()) this.loading.set(false);
     }
   }
 
-  private async byIds(ids: string): Promise<Transcript[]> {
+  private async byIds(ids: string): Promise<Lines> {
     const url = `/api/transcripts?ids=${encodeURIComponent(ids)}`;
     const list = await firstValueFrom(this.http.get<TranscriptList>(url));
-    return list.items.filter((t) => t.tier !== 'live');
+    return { lines: list.items.filter((t) => t.tier !== 'live'), others: new Map() };
   }
 
-  private async ofDay(day: string): Promise<Transcript[]> {
+  private async ofDay(day: string): Promise<Lines> {
     const { after, before } = dayWindow(day);
     const moments: Moment[] = [];
     let cursor = after;
@@ -206,8 +217,7 @@ export class Check {
       if (!page.hasMore || !last || last.end <= cursor) break;
       cursor = last.end;
     }
-    this.others.set(otherMics(moments));
-    return pickLines(moments);
+    return { lines: pickLines(moments), others: otherMics(moments) };
   }
 
   /** A line as it now stands: the words filed for it this visit, if any. */

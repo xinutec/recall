@@ -129,6 +129,54 @@ describe('Timeline', () => {
     expect(c.hasNewer()).toBe(true);
   });
 
+  describe('when answers cross', () => {
+    /** The page, with every window's answer held until the test gives it. */
+    function held() {
+      const asked: Subject<ConversationPage>[] = [];
+      const conversations = vi.fn(() => {
+        const answer = new Subject<ConversationPage>();
+        asked.push(answer);
+        return answer;
+      });
+      const { fixture, c } = setup({ before: at('12:00'), conversations });
+      const go = (before: string) => {
+        fixture.componentRef.setInput('before', before);
+        fixture.detectChanges();
+      };
+      const answer = async (nth: number, ...starts: string[]) => {
+        asked[nth].next(
+          page(
+            starts.map((s) => conv(at(s))),
+            true,
+          ),
+        );
+        await fixture.whenStable();
+      };
+      const shown = () => c.convos().map((x: Conversation) => x.start);
+      fixture.detectChanges();
+      return { c, go, answer, shown };
+    }
+
+    it('shows the window gone to last, whichever answers last', async () => {
+      const { go, answer, shown } = held();
+      go(at('08:00'));
+      await answer(1, '07:00');
+      await answer(0, '11:00');
+      expect(shown()).toEqual([at('07:00')]);
+    });
+
+    it('adds no earlier page to a window since gone to', async () => {
+      const { c, go, answer, shown } = held();
+      await answer(0, '11:00');
+      void c.loadEarlier();
+      go(at('08:00'));
+      await answer(2, '07:00');
+      await answer(1, '10:00');
+      expect(shown()).toEqual([at('07:00')]);
+      expect(c.loading()).toBe(false);
+    });
+  });
+
   it('groups conversations by day', async () => {
     const { fixture, c } = setup({
       conversations: vi.fn(() =>
